@@ -1,9 +1,11 @@
 """Ferramentas para o Problema de Seleção de Pedidos em Ondas (SBPO 2025)."""
 
+from .avaliacao import Avaliacao, avaliar
 from .instancia import Instancia, ler_instancia
-from .solucao import Solucao, avaliar, escrever_solucao, ler_solucao
+from .solucao import Solucao, escrever_solucao, ler_solucao
 
 __all__ = [
+    "Avaliacao",
     "Instancia",
     "Solucao",
     "avaliar",
