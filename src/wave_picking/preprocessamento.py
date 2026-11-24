@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .avaliacao import unidades_da_onda
 from .instancia import Instancia, MapaItens
 
 
@@ -27,11 +28,14 @@ class Preprocessamento:
             não ajudam na restrição (4) e aumentam o denominador do objetivo.
         estoque_total: ``estoque_total[i]`` = unidades do item ``i`` somadas em
             todos os corredores (itens sem estoque não aparecem).
+        lb_inalcancavel: ``True`` se nem todos os candidatos juntos somam ``LB``
+            unidades; nesse caso a instância não tem solução viável.
     """
 
     pedidos_candidatos: list[int]
     corredores_uteis: list[int]
     estoque_total: MapaItens
+    lb_inalcancavel: bool
 
 
 def preprocessar(instancia: Instancia) -> Preprocessamento:
@@ -41,14 +45,16 @@ def preprocessar(instancia: Instancia) -> Preprocessamento:
         instancia: Instância do problema.
 
     Returns:
-        Os pedidos candidatos, os corredores úteis e o estoque total por item.
+        Os pedidos candidatos, os corredores úteis, o estoque total por item e
+        se o ``LB`` é inalcançável.
     """
     estoque = estoque_total(instancia)
     candidatos = [
         o for o in range(instancia.n_pedidos) if pedido_cabe_em_alguma_onda(instancia, o, estoque)
     ]
     uteis = corredores_com_itens(instancia, itens_pedidos(instancia, candidatos))
-    return Preprocessamento(candidatos, uteis, estoque)
+    lb_inalcancavel = unidades_da_onda(instancia, candidatos) < instancia.lb
+    return Preprocessamento(candidatos, uteis, estoque, lb_inalcancavel)
 
 
 def estoque_total(instancia: Instancia) -> MapaItens:

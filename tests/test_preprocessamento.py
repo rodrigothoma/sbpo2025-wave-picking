@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from wave_picking import Instancia
@@ -45,3 +47,14 @@ def test_descarta_corredores_sem_itens_dos_candidatos(instancia_com_descartes: I
 def test_exemplo_do_enunciado_mantem_todos_os_corredores(instancia_exemplo: Instancia) -> None:
     """No exemplo do enunciado todo corredor tem algum item pedido."""
     assert preprocessar(instancia_exemplo).corredores_uteis == [0, 1, 2, 3, 4]
+
+
+def test_lb_alcancavel_com_os_candidatos(instancia_com_descartes: Instancia) -> None:
+    """Os candidatos somam 3 unidades, o suficiente para LB = 1."""
+    assert not preprocessar(instancia_com_descartes).lb_inalcancavel
+
+
+def test_detecta_lb_inalcancavel(instancia_com_descartes: Instancia) -> None:
+    """Com LB = 4, nem todos os candidatos juntos (3 unidades) atingem o limite."""
+    instancia = replace(instancia_com_descartes, lb=4)
+    assert preprocessar(instancia).lb_inalcancavel
