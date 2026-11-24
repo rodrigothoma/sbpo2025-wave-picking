@@ -1,0 +1,103 @@
+"""Testes da geração em lote com o checker oficial."""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from wave_picking import avaliar, ler_instancia, ler_solucao
+from wave_picking.solvers import GulosaPorCorredores
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
+@pytest.fixture
+def executar_gerador(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
+    """Configura o comando para ler instâncias e gravar soluções na pasta do teste."""
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    # A importação usa o mesmo diretório de módulos da execução pela linha de comando.
+    import gerar_solucoes  # noqa: PLC0415
+
+    monkeypatch.setattr(gerar_solucoes, "RAIZ", tmp_path)
+    saida = tmp_path / "saida"
+    monkeypatch.setattr(
+        sys, "argv", ["gerar_solucoes.py", "--datasets", "b", "--saida", str(saida)]
+    )
+    (tmp_path / "datasets" / "b").mkdir(parents=True)
+    return gerar_solucoes.main
+
+
+def test_publica_solucao_aprovada(
+    executar_gerador: Callable[[], int], arquivo_exemplo: Path, tmp_path: Path
+) -> None:
+    """Grava a solução da gulosa no formato oficial e retorna sucesso."""
+    arquivo = tmp_path / "datasets" / "b" / "instance_0001.txt"
+    arquivo.write_bytes(arquivo_exemplo.read_bytes())
+    destino = tmp_path / "saida" / "b" / arquivo.name
+    destino.parent.mkdir(parents=True)
+    destino.write_text("0\n0\n")
+
+    assert executar_gerador() == 0
+
+    instancia = ler_instancia(arquivo)
+    solucao = ler_solucao(destino)
+    assert solucao == GulosaPorCorredores().resolver(instancia)
+    assert avaliar(instancia, solucao).viavel
+    assert list(destino.parent.iterdir()) == [destino]
+
+
+def test_preserva_arquivo_apos_rejeicao_do_checker(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Mantém os bytes anteriores e processa a próxima instância após a rejeição."""
+    dataset = tmp_path / "datasets" / "b"
+    conteudo, _ = arquivo_exemplo.read_text().strip().rsplit("\n", 1)
+    (dataset / "instance_0001.txt").write_text(f"{conteudo}\n100 120\n")
+    (dataset / "instance_0002.txt").write_bytes(arquivo_exemplo.read_bytes())
+    saida = tmp_path / "saida" / "b"
+    saida.mkdir(parents=True)
+    anterior = saida / "instance_0001.txt"
+    conteudo_anterior = b"4\n0\n1\n2\n4\n2\n1\n3\n"
+    anterior.write_bytes(conteudo_anterior)
+
+    assert executar_gerador() == 1
+
+    assert anterior.read_bytes() == conteudo_anterior
+    assert sorted(caminho.name for caminho in saida.iterdir()) == [
+        "instance_0001.txt",
+        "instance_0002.txt",
+    ]
+    relatorio = capsys.readouterr()
+    assert "b/instance_0001.txt" in relatorio.err
+    assert "checker oficial não aprovou" in relatorio.err
+    assert "1/2 soluções aprovadas" in relatorio.out
+
+
+def test_rejeita_saida_dentro_de_datasets(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Recusa a saída em datasets e preserva os bytes da instância de entrada."""
+    datasets = tmp_path / "datasets"
+    arquivo = datasets / "b" / "instance_0001.txt"
+    conteudo_original = arquivo_exemplo.read_bytes()
+    arquivo.write_bytes(conteudo_original)
+    monkeypatch.setattr(
+        sys, "argv", ["gerar_solucoes.py", "--datasets", "b", "--saida", str(datasets)]
+    )
+
+    assert executar_gerador() == 1
+
+    assert arquivo.read_bytes() == conteudo_original
+    relatorio = capsys.readouterr()
+    assert "b/instance_0001.txt" in relatorio.err
+    assert "o destino da solução fica dentro de datasets/" in relatorio.err
