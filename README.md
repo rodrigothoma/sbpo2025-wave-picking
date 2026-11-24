@@ -25,6 +25,8 @@ Descrição completa: [docs/pt_problem_description.pdf](docs/pt_problem_descript
 ```text
 sbpo2025-wave-picking/
 ├── README.md
+├── AGENTS.md                   # padrões de código e commits (pessoas e agentes de IA)
+├── CLAUDE.md                   # importa o AGENTS.md para o Claude Code
 ├── pyproject.toml              # projeto Python (gerenciado com uv)
 ├── datasets/{a,b,x}/           # instâncias oficiais (a: 20, b: 15, x: 15)
 ├── docs/                       # descrição do problema, regras e resultados da fase final
