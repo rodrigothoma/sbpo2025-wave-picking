@@ -159,6 +159,19 @@ test(avaliacao): cobre o exemplo do enunciado com ótimo igual a 5
 
 ## Branches
 
-- `main` contém apenas código que passa na verificação e gera soluções viáveis.
-- Trabalho individual em branches próprias (ex.: `rodrigo`), integradas via pull
-  request.
+| Branch | Papel |
+|--------|-------|
+| `<nome-do-membro>` (ex.: `rodrigo`) | trabalho individual; cada membro tem a sua e só ele faz commits nela |
+| `development` | integração contínua do grupo; recebe as branches individuais |
+| `main` | versão final; recebe `development` apenas quando o trabalho estiver pronto para entrega |
+
+Fluxo:
+
+1. A branch individual nasce de `development` e é atualizada com frequência
+   (`git merge origin/development`) para reduzir conflitos.
+2. A integração é feita por pull request da branch individual para `development`,
+   com a verificação de qualidade passando e as soluções geradas viáveis no
+   `oficial/checker.py`.
+3. Ninguém faz commit diretamente em `development` nem em `main`.
+4. A entrega é um único pull request de `development` para `main`, quando o grupo
+   der o trabalho por concluído.
