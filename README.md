@@ -35,7 +35,9 @@ sbpo2025-wave-picking/
 │   └── best_objectives.csv     # melhores valores conhecidos por instância
 ├── src/wave_picking/           # código do grupo
 │   ├── instancia.py            # leitura das instâncias
-│   └── solucao.py              # leitura/escrita/verificação de soluções
+│   ├── solucao.py              # representação e leitura/escrita de soluções
+│   └── avaliacao.py            # verificação de viabilidade e objetivo
+├── tests/                      # testes automatizados (pytest)
 ├── scripts/
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
