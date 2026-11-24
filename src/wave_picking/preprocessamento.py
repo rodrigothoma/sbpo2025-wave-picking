@@ -1,13 +1,15 @@
 """Redução da instância antes da otimização.
 
-Identifica pedidos que não podem fazer parte de nenhuma onda viável, para que os
-solvers trabalhem apenas com os candidatos. Os índices continuam sendo os da
-instância original, de modo que nenhuma tradução é necessária ao gravar a solução.
+Identifica pedidos que não podem fazer parte de nenhuma onda viável e corredores
+que nunca ajudam a atendê-la, para que os solvers trabalhem apenas com eles. Os
+índices continuam sendo os da instância original, de modo que nenhuma tradução é
+necessária ao gravar a solução.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .instancia import Instancia, MapaItens
@@ -20,28 +22,33 @@ class Preprocessamento:
     Attributes:
         pedidos_candidatos: Pedidos que podem fazer parte de alguma onda viável,
             em ordem crescente de índice.
+        corredores_uteis: Corredores com algum item pedido pelos candidatos, em
+            ordem crescente de índice. Os demais nunca estão em uma solução ótima:
+            não ajudam na restrição (4) e aumentam o denominador do objetivo.
         estoque_total: ``estoque_total[i]`` = unidades do item ``i`` somadas em
             todos os corredores (itens sem estoque não aparecem).
     """
 
     pedidos_candidatos: list[int]
+    corredores_uteis: list[int]
     estoque_total: MapaItens
 
 
 def preprocessar(instancia: Instancia) -> Preprocessamento:
-    """Calcula o estoque total e filtra os pedidos que nunca cabem em uma onda.
+    """Calcula o estoque total e filtra pedidos impossíveis e corredores inúteis.
 
     Args:
         instancia: Instância do problema.
 
     Returns:
-        Os pedidos candidatos e o estoque total por item.
+        Os pedidos candidatos, os corredores úteis e o estoque total por item.
     """
     estoque = estoque_total(instancia)
     candidatos = [
         o for o in range(instancia.n_pedidos) if pedido_cabe_em_alguma_onda(instancia, o, estoque)
     ]
-    return Preprocessamento(candidatos, estoque)
+    uteis = corredores_com_itens(instancia, itens_pedidos(instancia, candidatos))
+    return Preprocessamento(candidatos, uteis, estoque)
 
 
 def estoque_total(instancia: Instancia) -> MapaItens:
@@ -80,3 +87,29 @@ def pedido_cabe_em_alguma_onda(instancia: Instancia, pedido: int, estoque: MapaI
     return all(
         unidades <= estoque.get(item, 0) for item, unidades in instancia.pedidos[pedido].items()
     )
+
+
+def itens_pedidos(instancia: Instancia, pedidos: Iterable[int]) -> set[int]:
+    """Reúne os itens pedidos por pelo menos um dos pedidos.
+
+    Args:
+        instancia: Instância do problema.
+        pedidos: Índices dos pedidos considerados.
+
+    Returns:
+        Conjunto dos itens pedidos.
+    """
+    return {item for o in pedidos for item in instancia.pedidos[o]}
+
+
+def corredores_com_itens(instancia: Instancia, itens: set[int]) -> list[int]:
+    """Lista os corredores que têm estoque de pelo menos um dos itens.
+
+    Args:
+        instancia: Instância do problema.
+        itens: Itens de interesse.
+
+    Returns:
+        Índices dos corredores, em ordem crescente.
+    """
+    return [a for a, corredor in enumerate(instancia.corredores) if not itens.isdisjoint(corredor)]

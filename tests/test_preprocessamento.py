@@ -35,3 +35,13 @@ def test_descarta_pedidos_acima_do_ub_ou_sem_estoque(instancia_com_descartes: In
 def test_exemplo_do_enunciado_mantem_todos_os_pedidos(instancia_exemplo: Instancia) -> None:
     """No exemplo do enunciado todo pedido cabe em alguma onda."""
     assert preprocessar(instancia_exemplo).pedidos_candidatos == [0, 1, 2, 3, 4]
+
+
+def test_descarta_corredores_sem_itens_dos_candidatos(instancia_com_descartes: Instancia) -> None:
+    """Corredores sem nenhum item pedido pelos candidatos não são úteis."""
+    assert preprocessar(instancia_com_descartes).corredores_uteis == [0, 1]
+
+
+def test_exemplo_do_enunciado_mantem_todos_os_corredores(instancia_exemplo: Instancia) -> None:
+    """No exemplo do enunciado todo corredor tem algum item pedido."""
+    assert preprocessar(instancia_exemplo).corredores_uteis == [0, 1, 2, 3, 4]
