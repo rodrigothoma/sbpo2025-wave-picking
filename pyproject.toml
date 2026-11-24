@@ -14,3 +14,48 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/wave_picking"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "scripts", "tests"]
+extend-exclude = ["oficial"]  # checker oficial: mantido exatamente como distribuído
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # ordenação de imports
+    "N",        # convenções de nomes (PEP 8)
+    "UP",       # sintaxe moderna de Python
+    "B",        # bugs prováveis
+    "C4",       # comprehensions
+    "SIM",      # simplificações
+    "ANN",      # type hints obrigatórios
+    "D",        # docstrings obrigatórias
+    "PL",       # pylint (complexidade, números mágicos)
+    "RUF",      # regras do próprio ruff
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]  # valores esperados literais são legítimos em testes
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+files = ["src", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

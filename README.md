@@ -57,6 +57,15 @@ uv run scripts/avaliar.py --datasets b x        # só os da fase final
 uv run scripts/avaliar.py --checker-oficial     # confere também com o checker oficial
 ```
 
+Verificações de qualidade (instaladas pelo `uv sync` no grupo `dev`):
+
+```sh
+uv run ruff check        # estilo, docstrings, type hints, complexidade
+uv run ruff format       # formatação automática
+uv run mypy              # checagem estática de tipos (modo strict)
+uv run pytest            # testes automatizados
+```
+
 O `avaliar.py` imprime, por instância, o objetivo obtido, o melhor conhecido e o gap,
 e salva a tabela em `resultados/comparacao.csv`. Instâncias sem solução ou inviáveis
 contam como 0 na razão média (mesma regra da avaliação do trabalho).
