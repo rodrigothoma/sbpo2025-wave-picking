@@ -5,7 +5,7 @@ que oferece menos. A cada abertura, entram na onda os pedidos que passaram a ter
 todos os itens disponíveis no estoque livre dos corredores abertos, desde que o
 total continue dentro de ``UB``. Cada passo ``k`` define uma solução candidata (os
 ``k`` primeiros corredores e os pedidos adicionados até ali); a melhor viável é a
-resposta.
+resposta, depois de retirados os corredores que se tornaram desnecessários.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from ..avaliacao import calcular_objetivo, demanda_por_item
 from ..instancia import Instancia, MapaItens
 from ..preprocessamento import Preprocessamento, preprocessar
+from ..refinamento import remover_corredores_redundantes
 from ..solucao import Solucao
 
 
@@ -50,8 +51,9 @@ class GulosaPorCorredores:
             instancia: Instância do problema.
 
         Returns:
-            O melhor prefixo viável encontrado. Se nenhum atingir ``LB``, devolve
-            todos os pedidos adicionados com todos os corredores abertos.
+            O melhor prefixo viável encontrado, sem corredores redundantes. Se
+            nenhum atingir ``LB``, parte de todos os pedidos adicionados com todos
+            os corredores abertos.
         """
         preprocessamento = preprocessar(instancia)
         construcao = _ConstrucaoIncremental(instancia, preprocessamento.pedidos_candidatos)
@@ -63,7 +65,7 @@ class GulosaPorCorredores:
             if melhor is not None and _nenhum_prefixo_maior_supera(instancia, melhor, construcao):
                 break
 
-        return construcao.solucao(melhor)
+        return remover_corredores_redundantes(instancia, construcao.solucao(melhor))
 
 
 def ordenar_por_oferta_util(instancia: Instancia, preprocessamento: Preprocessamento) -> list[int]:

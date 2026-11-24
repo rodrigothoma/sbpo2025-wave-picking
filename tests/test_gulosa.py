@@ -26,9 +26,10 @@ def test_encontra_solucao_viavel_no_exemplo(instancia_exemplo: Instancia) -> Non
     assert avaliacao.objetivo == pytest.approx(10 / 3)
 
 
-def test_lb_inalcancavel_devolve_tudo_o_que_construiu(instancia_exemplo: Instancia) -> None:
-    """Sem prefixo viável, a resposta usa todos os corredores abertos."""
+def test_lb_inalcancavel_devolve_a_onda_construida(instancia_exemplo: Instancia) -> None:
+    """Sem prefixo viável, a resposta é a onda construída, sem corredores redundantes."""
     instancia = replace(instancia_exemplo, lb=100)
     solucao = GulosaPorCorredores().resolver(instancia)
-    assert sorted(solucao.corredores) == [0, 1, 2, 3, 4]
-    assert not avaliar(instancia, solucao).viavel
+    avaliacao = avaliar(instancia, solucao)
+    assert not avaliacao.viavel
+    assert avaliacao.motivo.startswith("unidades=")
