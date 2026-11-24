@@ -54,7 +54,7 @@ convention = "google"
 python_version = "3.11"
 strict = true
 mypy_path = "src"
-files = ["src", "scripts"]
+files = ["src", "scripts", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
