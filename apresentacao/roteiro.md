@@ -47,11 +47,17 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
 
 - **8 Visão geral:** ler → pré-processar → gulosa → GRASP → checker oficial.
 - **9 Organização do código:** não é um arquivo só. `gerar_solucoes.py` roda cada
-  instância e chama o `Grasp` (`grasp.py`), que coordena tudo: chama a construção
-  gulosa de `gulosa.py` a cada sorteio, completa a onda com `refinamento.py` e melhora
-  com `busca_local.py`. A solução só é gravada se o checker oficial aprovar.
-- **10 Solver:** solver de PLI (CPLEX, HiGHS) resolve um modelo matemático exato. No
-  nosso código, `Solver` é a interface de qualquer estratégia.
+  instância com o solver completo, uma cadeia de quatro etapas em que cada uma parte da
+  solução da anterior e só aceita melhorias: o GRASP dá a primeira solução boa; a busca
+  exata troca corredores e deixa o HiGHS escolher os pedidos; o `k_fixo` deixa o HiGHS
+  escolher os corredores; o Dinkelbach sobe a razão até o HiGHS provar que não dá mais.
+  A solução só é gravada se o checker oficial aprovar.
+- **10 Solver:** o HiGHS é gratuito e de código aberto. Ele recebe o problema escrito
+  como modelo matemático e devolve a melhor solução, provando que é a melhor quando
+  consegue. Com o armazém inteiro ele fica lento demais, por isso o usamos em pedaços
+  menores (os corredores já escolhidos, ou um grupo pequeno de corredores candidatos).
+  No nosso código, `Solver` é qualquer estratégia que recebe uma instância e devolve
+  uma solução; por isso as etapas se encaixam.
 - **11 Pré-processamento:** pedido maior que o UB, ou que pede mais do que o armazém
   tem, nunca entra; corredor sem item útil só piora a razão.
 - **12 Gulosa:** a ordem dos corredores é calculada **uma vez**. A cada corredor aberto,

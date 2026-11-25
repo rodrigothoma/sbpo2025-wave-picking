@@ -345,14 +345,22 @@ svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
       <div class="seta">›</div>
       <div class="arq" style="flex:1"><span class="nome-arq">solucoes/*.txt</span><span class="papel">50 arquivos entregues</span></div>
     </div>
-    <div class="liga passo">↓ chama</div>
-    <div class="arq principal passo" style="align-self:center;width:760px"><span class="nome-arq">solvers/grasp.py</span><span class="papel">o algoritmo final: coordena as fases e guarda a melhor solução</span></div>
-    <div class="liga passo">↓ usa</div>
+    <div class="liga passo">↓ chama o solver completo: cada etapa parte da solução da anterior e só aceita melhorias</div>
+    <div class="passo" style="display:flex;gap:10px;align-items:stretch">
+      <div class="arq" style="flex:1"><span class="nome-arq">solvers/grasp.py</span><span class="papel">repete a gulosa com sorteio e busca local</span></div>
+      <div class="seta">›</div>
+      <div class="arq" style="flex:1"><span class="nome-arq">solvers/busca_exata.py</span><span class="papel">troca corredores; o HiGHS escolhe os pedidos</span></div>
+      <div class="seta">›</div>
+      <div class="arq" style="flex:1"><span class="nome-arq">solvers/k_fixo.py</span><span class="papel">o HiGHS escolhe quais corredores visitar</span></div>
+      <div class="seta">›</div>
+      <div class="arq" style="flex:1"><span class="nome-arq">solvers/dinkelbach.py</span><span class="papel">sobe a razão até o HiGHS provar o ótimo</span></div>
+    </div>
+    <div class="liga passo">↓ usam</div>
     <div class="passo" style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
       <div class="arq"><span class="nome-arq">preprocessamento.py</span><span class="papel">filtra pedidos e corredores</span></div>
-      <div class="arq"><span class="nome-arq">solvers/gulosa.py</span><span class="papel">a construção gulosa, repetida a cada sorteio</span></div>
-      <div class="arq"><span class="nome-arq">refinamento.py</span><span class="papel">completa a onda e tira corredores que sobram</span></div>
-      <div class="arq"><span class="nome-arq">busca_local.py</span><span class="papel">retira, acrescenta e troca corredores</span></div>
+      <div class="arq"><span class="nome-arq">solvers/gulosa.py</span><span class="papel">a construção gulosa</span></div>
+      <div class="arq"><span class="nome-arq">empacotamento.py</span><span class="papel">melhores pedidos para corredores fixos</span></div>
+      <div class="arq"><span class="nome-arq">pli.py</span><span class="papel">o problema escrito para o HiGHS</span></div>
     </div>
   </div>
 </section>
@@ -364,19 +372,19 @@ svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
     <div class="coluna">
       <ul class="topicos">
         <li class="passo"><b>Python 3.11+</b>, ambiente gerenciado com <b>uv</b></li>
-        <li class="passo">Algoritmo só com a biblioteca padrão: <b>sem solver comercial</b></li>
-        <li class="passo"><b>pytest</b> (51 testes), <b>ruff</b> (estilo) e <b>mypy</b> (tipos)</li>
+        <li class="passo"><b>HiGHS</b>: solver de otimização <b>gratuito e de código aberto</b></li>
+        <li class="passo"><b>pytest</b> (88 testes), <b>ruff</b> (estilo) e <b>mypy</b> (tipos)</li>
         <li class="passo">Toda solução passa pelo <b>checker.py oficial</b></li>
       </ul>
     </div>
     <div class="coluna">
       <div class="cartao passo" style="margin-bottom:22px">
         <h3>Solver de otimização</h3>
-        <p>CPLEX, Gurobi, HiGHS: resolvem um <b>modelo matemático</b> e provam que a solução é ótima. Podem demorar muito nas instâncias grandes.</p>
+        <p>Recebe o problema escrito como um <b>modelo matemático</b>, devolve a melhor solução e, quando consegue, <b>prova</b> que não existe outra melhor. Com o armazém inteiro fica lento demais, então o usamos em <b>pedaços menores</b>.</p>
       </div>
       <div class="cartao passo">
         <h3>No nosso código</h3>
-        <p><span class="mono">Solver</span> = qualquer <b>estratégia</b> que recebe uma instância e devolve uma solução: <span class="mono">GulosaPorCorredores</span> ou <span class="mono">Grasp</span>.</p>
+        <p><span class="mono">Solver</span> = qualquer <b>estratégia</b> que recebe uma instância e devolve uma solução. As estratégias se encaixam: cada uma parte da solução da anterior.</p>
       </div>
     </div>
   </div>
