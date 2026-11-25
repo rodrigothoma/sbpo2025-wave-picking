@@ -25,7 +25,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Permite executar o script também fora do ambiente do uv (ex.: `python scripts/avaliar.py`).
 sys.path.insert(0, str(RAIZ / "src"))
 
-from wave_picking import Avaliacao, avaliar, ler_instancia, ler_solucao  # noqa: E402
+from wave_picking import (  # noqa: E402
+    Avaliacao,
+    avaliar,
+    ler_instancia,
+    ler_solucao,
+    resumir_metricas,
+)
 
 DATASETS_PADRAO = ["a", "b", "x"]
 ARQUIVO_REFERENCIAS = RAIZ / "referencias" / "best_objectives.csv"
@@ -33,7 +39,17 @@ CHECKER_OFICIAL = RAIZ / "oficial" / "checker.py"
 SAIDA_PADRAO = RAIZ / "resultados" / "comparacao.csv"
 TOLERANCIA_OBJETIVO = 1e-6
 """Diferença máxima aceita entre o nosso objetivo e o do checker oficial."""
-COLUNAS_CSV = ["dataset", "instancia", "melhor", "objetivo", "viavel", "razao", "gap_%", "obs"]
+COLUNAS_CSV = [
+    "dataset",
+    "instancia",
+    "melhor",
+    "objetivo",
+    "viavel",
+    "razao",
+    "perda_absoluta",
+    "gap_%",
+    "obs",
+]
 
 
 @dataclass(frozen=True)
@@ -78,6 +94,7 @@ class LinhaComparacao:
         objetivo: Objetivo da nossa solução, ou ``None`` se não foi possível avaliá-la.
         viavel: Se a nossa solução é viável.
         razao: ``objetivo / melhor`` (0 se inviável ou ausente).
+        perda_absoluta: ``melhor - objetivo``, ou ``melhor`` se inviável/ausente.
         gap_percentual: ``100 * (melhor - objetivo) / melhor``, se viável.
         obs: Observações (solução ausente, violação, divergência com o checker).
     """
@@ -88,6 +105,7 @@ class LinhaComparacao:
     objetivo: float | None = None
     viavel: bool = False
     razao: float = 0.0
+    perda_absoluta: float = 0.0
     gap_percentual: float | None = None
     obs: str = ""
 
@@ -98,7 +116,10 @@ class LinhaComparacao:
         self.obs = avaliacao.motivo
         if avaliacao.viavel:
             self.razao = avaliacao.objetivo / self.melhor
+            self.perda_absoluta = self.melhor - avaliacao.objetivo
             self.gap_percentual = 100 * (self.melhor - avaliacao.objetivo) / self.melhor
+        else:
+            self.perda_absoluta = self.melhor
 
     def registrar_checker(self, resultado: ResultadoChecker) -> None:
         """Anota nas observações se o checker oficial discorda da nossa avaliação."""
@@ -114,6 +135,7 @@ class LinhaComparacao:
             "objetivo": self.objetivo,
             "viavel": self.viavel,
             "razao": self.razao,
+            "perda_absoluta": self.perda_absoluta,
             "gap_%": self.gap_percentual,
             "obs": self.obs,
         }
@@ -191,11 +213,13 @@ def comparar(
 
     if not arquivo_solucao.exists():
         linha.obs = "sem solução"
+        linha.perda_absoluta = referencia.melhor
         return linha
     try:
         avaliacao = avaliar(ler_instancia(arquivo_instancia), ler_solucao(arquivo_solucao))
     except (ValueError, IndexError) as erro:
         linha.obs = f"formato inválido: {erro}"
+        linha.perda_absoluta = referencia.melhor
         return linha
 
     linha.registrar_avaliacao(avaliacao)
@@ -204,28 +228,36 @@ def comparar(
     return linha
 
 
-def imprimir_relatorio(linhas: list[LinhaComparacao], datasets: list[str]) -> None:
-    """Imprime a tabela de comparação agrupada por dataset e a razão média global.
+def pares_metricas(linhas: list[LinhaComparacao]) -> list[tuple[float, float]]:
+    """Converte linhas em pares objetivo/melhor, com zero para inviáveis ou ausentes."""
+    return [
+        (linha.objetivo if linha.viavel and linha.objetivo is not None else 0.0, linha.melhor)
+        for linha in linhas
+    ]
 
-    Instâncias inviáveis ou sem solução contam como 0 na razão média.
-    """
+
+def imprimir_relatorio(linhas: list[LinhaComparacao], datasets: list[str]) -> None:
+    """Imprime a comparação por dataset e as duas métricas globais."""
     print(f"{'inst':<20}{'objetivo':>12}{'melhor':>12}{'gap %':>9}  obs")
     for dataset in datasets:
         bloco = [linha for linha in linhas if linha.dataset == dataset]
         if bloco:
             _imprimir_dataset(dataset, bloco)
-    razao_global = _razao_media(linhas)
-    print(f"== razão média global (instâncias inviáveis/ausentes contam 0): {razao_global:.4f}")
+    resumo = resumir_metricas(pares_metricas(linhas))
+    print(f"== razão média global: {resumo.media_razoes:.4f}")
+    print(f"== razão das somas global: {resumo.razao_somas:.4f}")
 
 
 def _imprimir_dataset(dataset: str, bloco: list[LinhaComparacao]) -> None:
-    """Imprime as linhas de um dataset seguidas do seu resumo."""
+    """Imprime as linhas de um dataset seguidas das suas duas métricas."""
     for linha in bloco:
         print(_formatar_linha(linha))
     viaveis = sum(linha.viavel for linha in bloco)
+    resumo = resumir_metricas(pares_metricas(bloco))
     print(
         f"-- dataset {dataset}: {viaveis}/{len(bloco)} viáveis, "
-        f"razão média obj/melhor = {_razao_media(bloco):.4f}\n"
+        f"razão média obj/melhor = {resumo.media_razoes:.4f}, "
+        f"razão das somas = {resumo.razao_somas:.4f}\n"
     )
 
 
@@ -240,11 +272,6 @@ def _formatar_linha(linha: LinhaComparacao) -> str:
     gap = f"{linha.gap_percentual:.2f}" if linha.gap_percentual is not None else "-"
     nome = f"{linha.dataset}/{Path(linha.instancia).stem}"
     return f"{nome:<20}{objetivo:>12}{linha.melhor:>12.2f}{gap:>9}  {linha.obs}"
-
-
-def _razao_media(linhas: list[LinhaComparacao]) -> float:
-    """Média de ``objetivo / melhor`` nas linhas (0 se não houver linhas)."""
-    return sum(linha.razao for linha in linhas) / len(linhas) if linhas else 0.0
 
 
 def salvar_csv(linhas: list[LinhaComparacao], arquivo: Path) -> None:
