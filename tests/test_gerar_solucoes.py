@@ -135,7 +135,8 @@ def test_publica_solucao_do_solver_completo(
         "argv",
         [
             *("gerar_solucoes.py", "--datasets", "b", "--saida", str(saida), "--solver"),
-            *("completo", "--tempo", "0.1", "--tempo-busca", "5", "--tempo-pli", "5"),
+            *("completo", "--tempo", "0.1", "--tempo-busca", "5", "--tempo-k-fixo", "5"),
+            *("--tempo-pli", "5"),
         ],
     )
 

@@ -22,11 +22,19 @@ from wave_picking import (
     ler_instancia,
     ler_solucao,
 )
-from wave_picking.solvers import BuscaLocalExata, Dinkelbach, Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers import (
+    BuscaLocalExata,
+    Dinkelbach,
+    Grasp,
+    GulosaPorCorredores,
+    PliComKFixo,
+    Solver,
+)
 from wave_picking.solvers.busca_exata import TEMPO_LIMITE_PADRAO as TEMPO_BUSCA_PADRAO
 from wave_picking.solvers.dinkelbach import TEMPO_LIMITE_PADRAO as TEMPO_PLI_PADRAO
 from wave_picking.solvers.dinkelbach import TEMPO_POR_ITERACAO_PADRAO
 from wave_picking.solvers.grasp import PACIENCIA_PADRAO, TEMPO_LIMITE_PADRAO
+from wave_picking.solvers.k_fixo import TEMPO_LIMITE_PADRAO as TEMPO_K_FIXO_PADRAO
 
 RAIZ = Path(__file__).resolve().parent.parent
 SOLVERS = ["grasp", "gulosa", "dinkelbach", "completo"]
@@ -171,7 +179,8 @@ def _criar_solver(argumentos: argparse.Namespace) -> Solver:
         return Dinkelbach(grasp, argumentos.tempo_pli, argumentos.tempo_iteracao)
     if argumentos.solver == "completo":
         busca = BuscaLocalExata(grasp, argumentos.tempo_busca)
-        return Dinkelbach(busca, argumentos.tempo_pli, argumentos.tempo_iteracao)
+        k_fixo = PliComKFixo(busca, argumentos.tempo_k_fixo)
+        return Dinkelbach(k_fixo, argumentos.tempo_pli, argumentos.tempo_iteracao)
     return grasp
 
 
@@ -203,6 +212,12 @@ def main() -> int:
         type=float,
         default=TEMPO_BUSCA_PADRAO,
         help="segundos da busca local exata no solver completo, depois do GRASP",
+    )
+    parser.add_argument(
+        "--tempo-k-fixo",
+        type=float,
+        default=TEMPO_K_FIXO_PADRAO,
+        help="segundos do PLI com número fixo de corredores no solver completo",
     )
     parser.add_argument(
         "--tempo-pli",
