@@ -9,7 +9,13 @@ import pytest
 from wave_picking import Instancia, avaliar
 from wave_picking.preprocessamento import preprocessar
 from wave_picking.solvers import GulosaPorCorredores, Solver
-from wave_picking.solvers.gulosa import ordenar_por_oferta_util
+from wave_picking.solvers.gulosa import (
+    construir_onda,
+    maiores_primeiro,
+    menores_primeiro,
+    ordenar_por_oferta_util,
+    por_indice,
+)
 
 
 def test_ordena_corredores_pela_oferta_util(instancia_exemplo: Instancia) -> None:
@@ -33,3 +39,19 @@ def test_lb_inalcancavel_devolve_a_onda_construida(instancia_exemplo: Instancia)
     avaliacao = avaliar(instancia, solucao)
     assert not avaliacao.viavel
     assert avaliacao.motivo.startswith("unidades=")
+
+
+def test_prioridades_ordenam_os_pedidos(instancia_exemplo: Instancia) -> None:
+    """Unidades por pedido no exemplo: 4, 2, 3, 5 e 1."""
+    pedidos = range(5)
+    assert sorted(pedidos, key=por_indice(instancia_exemplo)) == [0, 1, 2, 3, 4]
+    assert sorted(pedidos, key=maiores_primeiro(instancia_exemplo)) == [3, 0, 2, 1, 4]
+    assert sorted(pedidos, key=menores_primeiro(instancia_exemplo)) == [4, 1, 2, 0, 3]
+
+
+def test_construir_onda_segue_a_ordem_de_corredores(instancia_exemplo: Instancia) -> None:
+    """Abrindo primeiro os corredores 1 e 3, a construção encontra o ótimo (5)."""
+    solucao = construir_onda(
+        instancia_exemplo, range(5), [1, 3, 0, 2, 4], por_indice(instancia_exemplo)
+    )
+    assert avaliar(instancia_exemplo, solucao).objetivo == 5

@@ -16,3 +16,6 @@ __pycache__/
 resultados/*
 !resultados/.gitkeep
 *.log
+
+# Metadados do Windows (WSL)
+*:Zone.Identifier

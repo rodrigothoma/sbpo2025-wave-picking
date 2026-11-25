@@ -36,9 +36,16 @@ sbpo2025-wave-picking/
 ├── src/wave_picking/           # código do grupo
 │   ├── instancia.py            # leitura das instâncias
 │   ├── solucao.py              # representação e leitura/escrita de soluções
-│   └── avaliacao.py            # verificação de viabilidade e objetivo
+│   ├── avaliacao.py            # verificação de viabilidade e objetivo
+│   ├── preprocessamento.py     # descarta pedidos impossíveis e corredores inúteis
+│   ├── refinamento.py          # remove corredores redundantes, completa a onda
+│   ├── busca_local.py          # retira/acrescenta/troca corredores enquanto melhora
+│   └── solvers/
+│       ├── gulosa.py           # construtiva gulosa por abertura de corredores
+│       └── grasp.py            # gulosa aleatorizada repetida + busca local
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
+│   ├── gerar_solucoes.py       # resolve as instâncias e valida no checker oficial
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
 ├── resultados/                 # saídas temporárias (ignoradas pelo git)
@@ -51,6 +58,11 @@ Pré-requisitos: Python ≥ 3.11 e [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync                                  # cria o ambiente e instala dependências
+
+# gerar as soluções com o GRASP (8 instâncias em paralelo)
+uv run scripts/gerar_solucoes.py --processos 8
+uv run scripts/gerar_solucoes.py --paciencia 30 --processos 8   # insiste mais antes de parar
+uv run scripts/gerar_solucoes.py --solver gulosa                # só a construtiva (< 1 s)
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -73,6 +85,22 @@ uv run pytest            # testes automatizados
 O `avaliar.py` imprime, por instância, o objetivo obtido, o melhor conhecido e o gap,
 e salva a tabela em `resultados/comparacao.csv`. Instâncias sem solução ou inviáveis
 contam como 0 na razão média (mesma regra da avaliação do trabalho).
+
+## Estratégia
+
+1. **Gulosa por corredores** (`solvers/gulosa.py`): abre os corredores do que tem
+   mais estoque útil para o que tem menos; a cada abertura, coloca na onda os pedidos
+   que passaram a caber. Fica com o melhor passo e retira corredores que sobraram.
+2. **GRASP** (`solvers/grasp.py`): repete a gulosa com a ordem dos corredores
+   levemente aleatorizada e critérios diferentes de entrada dos pedidos, completa
+   cada onda com os pedidos que ainda cabem e guarda a melhor. Na segunda metade do
+   tempo, uma **busca local** (`busca_local.py`) tenta retirar, acrescentar ou trocar
+   um corredor, reescolhendo os pedidos, e aceita qualquer mudança que aumente
+   unidades/corredor.
+
+O GRASP começa pela gulosa original e só aceita melhorias, então nunca fica pior que ela.
+Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
+`--tempo` (padrão 570 s) é só um teto abaixo dos 10 minutos do desafio.
 
 ## Formatos
 
