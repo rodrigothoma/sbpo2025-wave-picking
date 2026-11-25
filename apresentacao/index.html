@@ -14,6 +14,7 @@
   --cinza-claro: #E3E7EC;
   --cinza-fundo: #F3F5F7;
   --gulosa: #8A94A3;
+  --grasp: #9FD5B4;
   --erro: #C62828;
   --i0: #1F63C6;
   --i1: #C25400;
@@ -125,7 +126,8 @@ pre.codigo {
 .etapa p { margin: 0; font-size: 29px; color: var(--cinza); line-height: 1.3; }
 .etapa.forte { background: var(--verde-claro); border: 4px solid var(--verde); }
 .fluxo.compacto .etapa { padding: 30px 12px; }
-.fluxo.compacto .etapa h3 { font-size: 31px; }
+.fluxo.compacto .etapa h3 { font-size: 28px; }
+.fluxo.compacto .seta { width: 30px; }
 .fluxo.compacto .etapa p { font-size: 26px; }
 .seta { width: 46px; display: grid; place-items: center; font-size: 44px; color: var(--verde); font-weight: 900; }
 
@@ -329,12 +331,12 @@ svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
     <div class="fluxo compacto">
       <div class="etapa passo"><h3>Filtrar</h3><p>descarta o que nunca serve</p></div><div class="seta passo">›</div>
       <div class="etapa passo"><h3>GRASP</h3><p>gulosa repetida com sorteio</p></div><div class="seta passo">›</div>
-      <div class="etapa forte passo"><h3>Busca exata</h3><p>troca corredores; o HiGHS escolhe os pedidos</p></div><div class="seta passo">›</div>
+      <div class="etapa forte passo"><h3>Busca exata</h3><p>o HiGHS escolhe os pedidos</p></div><div class="seta passo">›</div>
       <div class="etapa passo"><h3>k fixo</h3><p>o HiGHS escolhe os corredores</p></div><div class="seta passo">›</div>
       <div class="etapa passo"><h3>Dinkelbach</h3><p>sobe a razão até provar o ótimo</p></div><div class="seta passo">›</div>
       <div class="etapa passo"><h3>Checker</h3><p>só grava se for viável</p></div>
     </div>
-    <p class="centro passo" style="font-size:34px;margin:0">Cada etapa parte da solução da anterior e só aceita melhorias · até 10 min por instância</p>
+    <p class="centro passo" style="font-size:34px;margin:0">Cada etapa parte da anterior e só aceita melhorias · até 10 min por instância</p>
     <p class="centro passo" style="font-size:34px;margin:0">Saída: um arquivo <span class="mono">.txt</span> por instância, no formato exigido pelo desafio</p>
   </div>
 </section>
@@ -350,15 +352,15 @@ svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
       <div class="seta">›</div>
       <div class="arq" style="flex:1"><span class="nome-arq">solucoes/*.txt</span><span class="papel">50 arquivos entregues</span></div>
     </div>
-    <div class="liga passo">↓ chama o solver completo: cada etapa parte da solução da anterior e só aceita melhorias</div>
+    <div class="liga passo">↓ chama o solver completo (pasta solvers/): cada etapa só aceita melhorias</div>
     <div class="passo" style="display:flex;gap:10px;align-items:stretch">
-      <div class="arq" style="flex:1"><span class="nome-arq">solvers/grasp.py</span><span class="papel">repete a gulosa com sorteio e busca local</span></div>
+      <div class="arq" style="flex:1"><span class="nome-arq">grasp.py</span><span class="papel">repete a gulosa com sorteio e busca local</span></div>
       <div class="seta">›</div>
-      <div class="arq" style="flex:1"><span class="nome-arq">solvers/busca_exata.py</span><span class="papel">troca corredores; o HiGHS escolhe os pedidos</span></div>
+      <div class="arq" style="flex:1"><span class="nome-arq">busca_exata.py</span><span class="papel">troca corredores; o HiGHS escolhe os pedidos</span></div>
       <div class="seta">›</div>
-      <div class="arq" style="flex:1"><span class="nome-arq">solvers/k_fixo.py</span><span class="papel">o HiGHS escolhe quais corredores visitar</span></div>
+      <div class="arq" style="flex:1"><span class="nome-arq">k_fixo.py</span><span class="papel">o HiGHS escolhe quais corredores visitar</span></div>
       <div class="seta">›</div>
-      <div class="arq" style="flex:1"><span class="nome-arq">solvers/dinkelbach.py</span><span class="papel">sobe a razão até o HiGHS provar o ótimo</span></div>
+      <div class="arq" style="flex:1"><span class="nome-arq">dinkelbach.py</span><span class="papel">sobe a razão até o HiGHS provar o ótimo</span></div>
     </div>
     <div class="liga passo">↓ usam</div>
     <div class="passo" style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
@@ -499,6 +501,7 @@ self.unidades += unidades_pedido</pre>
         <li class="passo">Problema da gulosa: a <b>ordem fixa</b>. Uma escolha ruim no início nunca é desfeita</li>
         <li class="passo">GRASP: <b>sorteia uma nova ordem</b>, roda a mesma gulosa, compara com a melhor</li>
         <li class="passo">Repete centenas de vezes; depois melhora a vencedora com <b>busca local</b></li>
+        <li class="passo">No exemplo, a ordem sorteada C1, C3, … já chega ao <b>ótimo 5,00</b></li>
       </ul>
     </div>
     <div class="coluna passo" style="flex:.7">
@@ -521,40 +524,10 @@ self.unidades += unidades_pedido</pre>
   </div>
 </section>
 
-<section class="slide">
-  <p class="secao">Parte 2 · Abordagem</p>
-  <h2>Fase 1: sortear a ordem</h2>
-  <div class="corpo" style="gap:44px">
-    <div class="coluna" style="justify-content:flex-start">
-      <div class="destaque passo" style="margin-bottom:20px">
-        <p style="margin:0;font-size:29px" class="mono"><b>chave = oferta × (1 − α·sorteio)</b></p>
-        <p style="margin:6px 0 0;font-size:26px">α entre 0,1 e 0,5 · sorteio entre 0 e 1 · <b>no início de cada repetição</b></p>
-      </div>
-      <table class="dados passo" style="font-size:28px">
-        <tr><th>Corredor</th><th>Oferta</th><th>Sorteio</th><th>Chave (α = 0,3)</th></tr>
-        <tr class="forte"><td>C1</td><td>6</td><td>0,10</td><td>5,82</td></tr>
-        <tr class="forte"><td>C3</td><td>5</td><td>0,06</td><td>4,91</td></tr>
-        <tr><td>C4</td><td>6</td><td>0,90</td><td>4,38</td></tr>
-        <tr><td>C0</td><td>5</td><td>0,50</td><td>4,25</td></tr>
-        <tr><td>C2</td><td>5</td><td>0,80</td><td>3,80</td></tr>
-      </table>
-    </div>
-    <div class="coluna" style="justify-content:flex-start;gap:14px">
-      <h3 class="passo" style="margin:0">Mesma gulosa, nova ordem</h3>
-      <table class="dados" style="font-size:28px;width:100%">
-        <tr class="passo"><th>Abre</th><th>Entram</th><th>Unid.</th><th>Razão</th></tr>
-        <tr class="passo"><td>C1</td><td>P4</td><td>1</td><td>&lt; LB</td></tr>
-        <tr class="passo forte"><td>C3</td><td>P0, P1, P2</td><td>10</td><td>5,00</td></tr>
-      </table>
-      <p class="passo" style="font-size:27px;margin:0"><b>Para:</b> com 3 corredores, no máximo 12 ÷ 3 = 4,00 &lt; 5,00.</p>
-      <div class="resultado passo" style="margin-top:auto">Chegou ao ótimo<span class="valor">5,00</span></div>
-    </div>
-  </div>
-</section>
 
 <section class="slide">
   <p class="secao">Parte 2 · Abordagem</p>
-  <h2>Fase 2: busca local</h2>
+  <h2>GRASP: busca local</h2>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px">
     <div class="cartao passo"><h3>Retirar um corredor</h3><p class="mono" style="font-size:27px">{1, 4, 0} → {1, 4}</p></div>
     <div class="cartao passo"><h3>Acrescentar um</h3><p class="mono" style="font-size:27px">{1, 4, 0} → {1, 4, 0, 3}</p></div>
@@ -574,87 +547,126 @@ self.unidades += unidades_pedido</pre>
 
 <section class="slide">
   <p class="secao">Parte 2 · Abordagem</p>
-  <h2>O código do GRASP</h2>
-  <p class="arquivo passo">src/wave_picking/solvers/grasp.py · Grasp.resolver — <b>construir</b> usa gulosa.py; <b>busca</b> vem de busca_local.py</p>
-<pre class="codigo passo" style="font-size:26px"># Fase 1: a primeira construção é a gulosa original (nunca ficamos pior)
-melhor.considerar(contexto.construir(contexto.ordem_gulosa, repeticao=0))
-while self._continuar(melhor, prazo):
-    ordem = contexto.ordem_aleatorizada(gerador.choice(ALFAS), gerador)
-    melhor.considerar(contexto.construir(ordem, repeticao))
-    repeticao += 1
-
-# Fase 2: busca local, recomeçando de novas ordens sorteadas
-melhor.renovar_paciencia()
-partida = melhor.solucao
-while self._continuar(melhor, prazo):
-    melhor.considerar(busca.melhorar(partida, prazo))
-    ordem = contexto.ordem_aleatorizada(gerador.choice(ALFAS), gerador)
-    partida = contexto.construir(ordem, repeticao)
-    repeticao += 1
-return melhor.solucao</pre>
+  <h2>A descoberta: o gargalo eram os pedidos</h2>
+  <div class="corpo" style="gap:40px">
+    <div class="coluna">
+      <ul class="topicos">
+        <li class="passo">A gulosa encaixa os pedidos <b>um a um</b>, na ordem: sobram “buracos” no estoque</li>
+        <li class="passo">Com os corredores <b>já escolhidos</b>, o HiGHS acha a <b>melhor combinação</b> de pedidos em frações de segundo</li>
+        <li class="passo">Mais unidades nos mesmos corredores: às vezes dá para visitar <b>um corredor a menos</b></li>
+      </ul>
+    </div>
+    <div class="coluna passo" style="flex:1.05">
+      <h3 style="margin:0 0 4px;font-size:30px">Instância x/0010 com 8 corredores (um a menos)</h3>
+      <svg id="grafico-empacotamento" viewBox="0 0 720 470" width="100%" role="img" aria-label="Unidades da onda: gulosa abaixo do mínimo, HiGHS acima"></svg>
+    </div>
+  </div>
 </section>
 
 <section class="slide">
   <p class="secao">Parte 2 · Abordagem</p>
-  <h2>Quando parar?</h2>
-  <div class="corpo">
+  <h2>Busca exata: mexer nos corredores</h2>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px">
+    <div class="cartao passo"><h3>Tirar um corredor</h3><p style="font-size:27px">e o HiGHS reescolhe os pedidos</p></div>
+    <div class="cartao passo"><h3>Trocar um por outro</h3><p style="font-size:27px">entre os 60 de fora mais promissores</p></div>
+    <div class="cartao passo"><h3>Colocar um corredor</h3><p style="font-size:27px">aceita a primeira mudança que melhora</p></div>
+  </div>
+  <div class="corpo" style="flex-direction:column;justify-content:center;gap:18px">
+    <h3 class="passo" style="margin:0">Exemplo: instância x/0010</h3>
+    <div class="fluxo passo">
+      <div class="etapa"><h3>9 corredores</h3><p>razão <b>921,9</b><br>(depois do GRASP)</p></div><div class="seta">›</div>
+      <div class="etapa"><h3>tira o corredor 284</h3><p>8 corredores<br>razão <b>961,6</b></p></div><div class="seta">›</div>
+      <div class="etapa forte"><h3>mais trocas</h3><p>8 corredores<br>razão <b>964,6</b> = melhor do desafio</p></div>
+    </div>
+    <p class="passo centro" style="font-size:30px;margin:0">A etapa que mais ajudou: de <b>22</b> para <b>43</b> instâncias no melhor do desafio</p>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Deixar o HiGHS apontar os corredores</h2>
+  <div class="corpo" style="gap:40px">
     <div class="coluna">
       <ul class="topicos">
-        <li class="passo"><b>Paciência:</b> cada fase para após <b>10 s sem melhorar</b></li>
-        <li class="passo"><b>Teto:</b> 570 s, abaixo dos 10 min do desafio</li>
-        <li class="passo">Os 10 minutos são um <b>limite</b>, não uma meta</li>
+        <li class="passo">Os candidatos da busca vinham da <b>oferta</b> de cada corredor: alguns bons corredores ficavam de fora</li>
+        <li class="passo">Numa versão rápida do problema, em que vale visitar <b>“meio corredor”</b>, o HiGHS dá uma <b>nota</b> a cada corredor</li>
+        <li class="passo">Os 20 de maior nota e os atuais vão para o problema de verdade, testando <b>um corredor a menos, igual ou a mais</b></li>
       </ul>
     </div>
-    <div class="coluna passo">
-      <table class="dados" style="font-size:30px">
-        <tr><th>Versão</th><th>Tempo médio</th><th>Pior caso</th><th>% da referência</th></tr>
-        <tr><td>Gulosa</td><td>&lt; 1 s</td><td>&lt; 1 s</td><td>91,9%</td></tr>
-        <tr class="forte"><td>GRASP (10 s)</td><td>37 s</td><td>106 s</td><td>98,8%</td></tr>
-        <tr><td>GRASP (30 s)</td><td>88 s</td><td>174 s</td><td>98,8%</td></tr>
-      </table>
-      <p style="font-size:30px;margin-top:22px">Esperar 3× mais <b>não melhorou</b>: ficamos com 10 s.</p>
+    <div class="coluna passo" style="flex:1.05">
+      <h3 style="margin:0 0 6px;font-size:30px">x/0008: posição dos nossos 10 corredores na nota do HiGHS</h3>
+      <svg viewBox="0 0 720 440" width="100%" role="img" aria-label="Nove corredores bem colocados e um na posição 236">
+        <g font-weight="800" text-anchor="middle" font-size="30">
+          <rect x="10" y="20" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="74" y="72">1º</text>
+          <rect x="153" y="20" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="217" y="72">2º</text>
+          <rect x="296" y="20" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="360" y="72">5º</text>
+          <rect x="439" y="20" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="503" y="72">6º</text>
+          <rect x="582" y="20" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="646" y="72">9º</text>
+          <rect x="10" y="120" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="74" y="172">10º</text>
+          <rect x="153" y="120" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="217" y="172">14º</text>
+          <rect x="296" y="120" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="360" y="172">19º</text>
+          <rect x="439" y="120" width="128" height="80" rx="14" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/><text x="503" y="172">22º</text>
+          <rect x="582" y="120" width="128" height="80" rx="14" fill="#FDECEC" stroke="#C62828" stroke-width="4"/><text x="646" y="172" fill="#C62828">236º</text>
+        </g>
+        <text x="710" y="236" font-size="24" font-weight="700" text-anchor="end" fill="#C62828">o HiGHS quase não usa: sai</text>
+        <rect x="10" y="280" width="330" height="140" rx="18" fill="#8A94A3"/>
+        <text x="175" y="330" font-size="28" font-weight="800" text-anchor="middle" fill="#fff">Antes</text>
+        <text x="175" y="372" font-size="26" text-anchor="middle" fill="#fff">10 corredores</text>
+        <text x="175" y="406" font-size="30" font-weight="900" text-anchor="middle" fill="#fff">420,1</text>
+        <text x="360" y="362" font-size="44" font-weight="900" text-anchor="middle" fill="#019B45">›</text>
+        <rect x="380" y="280" width="330" height="140" rx="18" fill="#019B45"/>
+        <text x="545" y="330" font-size="28" font-weight="800" text-anchor="middle" fill="#fff">Depois</text>
+        <text x="545" y="372" font-size="26" text-anchor="middle" fill="#fff">9 corredores</text>
+        <text x="545" y="406" font-size="30" font-weight="900" text-anchor="middle" fill="#fff">438,2 = melhor</text>
+      </svg>
     </div>
   </div>
 </section>
 
-<!-- ======================= PARTE 3: RESULTADOS ======================= -->
 <section class="slide">
-  <p class="secao">Parte 3 · Resultados</p>
-  <h2>Como comparamos com o desafio</h2>
-  <div class="corpo">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Dinkelbach: existe uma onda melhor?</h2>
+  <div class="corpo" style="gap:40px">
     <div class="coluna">
       <ul class="topicos">
-        <li class="passo"><b>Referência:</b> o melhor valor que <b>todas as equipes</b> da competição conseguiram em cada instância</li>
-        <li class="passo"><b>% = nosso valor ÷ referência</b><br>100% = empatamos com o melhor</li>
-        <li class="passo">Solução inviável = 0%</li>
+        <li class="passo">Com a razão atual, pergunta ao HiGHS: <b>existe onda que colete mais por corredor?</b></li>
+        <li class="passo">Se existe, ela vira a nova referência e a pergunta se repete</li>
+        <li class="passo">Quando a resposta é <b>“não existe”</b>, está <b>provado</b> que a solução é a melhor possível</li>
+        <li class="passo">Ótimo provado em <b>18</b> das 50 instâncias</li>
       </ul>
     </div>
-    <div class="coluna passo">
-      <table class="dados" style="font-size:30px">
-        <tr><th>Instância</th><th>Nosso</th><th>Referência</th><th>%</th></tr>
-        <tr><td>a/0020</td><td>5,00</td><td>5,00</td><td class="ok">100%</td></tr>
-        <tr><td>b/0001</td><td>631,50</td><td>631,50</td><td class="ok">100%</td></tr>
-        <tr><td>x/0010</td><td>921,89</td><td>964,62</td><td>95,6%</td></tr>
-      </table>
-      <p style="font-size:28px;margin-top:22px" class="cinza">Depois tiramos a média das instâncias de cada dataset.</p>
+    <div class="coluna passo" style="flex:1.05">
+      <h3 style="margin:0 0 4px;font-size:30px">Instância a/0009: razão a cada pergunta</h3>
+      <svg id="grafico-dinkelbach" viewBox="0 0 720 470" width="100%" role="img" aria-label="Razão subindo em degraus até o ótimo provado"></svg>
     </div>
   </div>
 </section>
+
+
+
+<!-- ======================= PARTE 3: RESULTADOS ======================= -->
 
 <section class="slide">
   <p class="secao">Parte 3 · Resultados</p>
   <h2>Resultados: 50 instâncias</h2>
-  <div class="ladrilhos passo" id="ladrilhos-gerais" style="margin-bottom:30px"></div>
-  <table class="dados passo" id="tabela-resumo" style="font-size:32px;width:100%"></table>
+  <p class="passo cinza" style="font-size:28px;margin:-8px 0 22px"><b>Referência:</b> o melhor valor de <b>todas as equipes</b> · % = nosso ÷ referência · 100% = empate</p>
+  <div class="ladrilhos passo" id="ladrilhos-gerais" style="margin-bottom:28px"></div>
+  <table class="dados passo" id="tabela-resumo" style="font-size:30px;width:100%"></table>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 3 · Resultados</p>
+  <h2>O que cada etapa acrescentou</h2>
+  <svg id="grafico-evolucao" class="passo" viewBox="0 0 1440 620" style="flex:1;width:100%;min-height:0" role="img" aria-label="Média por etapa: gulosa, GRASP, Dinkelbach, busca exata, k fixo"></svg>
 </section>
 
 <section class="slide">
   <p class="secao">Parte 3 · Resultados</p>
   <h2>Resultado em cada instância</h2>
   <div class="legenda passo" style="margin-bottom:8px">
-    <span><i style="background:var(--gulosa)"></i>Gulosa</span>
-    <span><i style="background:var(--verde)"></i>GRASP</span>
-    <span>★ = igual à referência</span>
+    <span><i style="background:var(--grasp)"></i>GRASP</span>
+    <span><i style="background:var(--verde)"></i>Final</span>
+    <span>★ = igual ou acima da referência</span>
   </div>
   <svg id="grafico-instancias" class="passo" viewBox="0 0 1440 600" style="flex:1;width:100%;min-height:0"></svg>
 </section>
@@ -664,11 +676,11 @@ return melhor.solucao</pre>
   <h2>Conclusão</h2>
   <div class="corpo" style="flex-direction:column;justify-content:center">
     <ul class="topicos">
-      <li class="passo">50 de 50 soluções <b>viáveis</b> no checker oficial</li>
-      <li class="passo"><b>98,8%</b> da referência do desafio, em média (a gulosa sozinha: 91,9%)</li>
-      <li class="passo"><b>18</b> das 50 instâncias iguais à referência</li>
-      <li class="passo">Cerca de <b>37 s</b> por instância, bem abaixo dos 10 min</li>
-      <li class="passo">Método simples de explicar: <b>gulosa + GRASP + busca local</b></li>
+      <li class="passo">50 de 50 soluções <b>viáveis</b> no checker oficial, todas em menos de 10 min</li>
+      <li class="passo"><b>99,8%</b> da referência, em média (gulosa: 91,9% · GRASP: 98,8%)</li>
+      <li class="passo"><b>45</b> das 50 instâncias iguais ou acima do melhor do desafio; em b/0013, <b>acima</b>: 757,11 × 757,00</li>
+      <li class="passo">Em <b>18</b> instâncias, o HiGHS <b>provou</b> que não existe solução melhor</li>
+      <li class="passo">A lição: o gargalo era <b>escolher os pedidos</b>; usar o solver nos pedaços certos fez a diferença</li>
     </ul>
   </div>
 </section>
@@ -701,8 +713,22 @@ const EXEMPLO = {
   lb: 5, ub: 12,
   otimo: {pedidos: [0, 1, 2, 4], corredores: [1, 3]},
 };
-// Por instância: referência do desafio (ref), gulosa, GRASP (paciência 10 s), tempo (s), pedidos (o), corredores (a)
-const RESULTADOS = [{"d":"a","i":1,"ref":15.0,"gul":15.0,"grasp":15.0,"t":20.2,"o":61,"a":116},{"d":"a","i":2,"ref":2.0,"gul":2.0,"grasp":2.0,"t":20.2,"o":7,"a":33},{"d":"a","i":3,"ref":12.0,"gul":7.5,"grasp":12.0,"t":21.9,"o":82,"a":124},{"d":"a","i":4,"ref":3.5,"gul":3.5,"grasp":3.5,"t":20.2,"o":16,"a":91},{"d":"a","i":5,"ref":177.875,"gul":149.08,"grasp":176.75,"t":30.1,"o":2625,"a":161},{"d":"a","i":6,"ref":691.0,"gul":685.0,"grasp":691.0,"t":20.4,"o":10341,"a":184},{"d":"a","i":7,"ref":392.25,"gul":371.25,"grasp":387.75,"t":28.4,"o":8320,"a":180},{"d":"a","i":8,"ref":162.94117647058823,"gul":142.0,"grasp":159.05882352941177,"t":40.1,"o":2185,"a":168},{"d":"a","i":9,"ref":4.416666666666667,"gul":3.2,"grasp":4.176470588235294,"t":25.2,"o":70,"a":304},{"d":"a","i":10,"ref":17.112244897959183,"gul":12.543478260869565,"grasp":16.247311827956988,"t":62.2,"o":1602,"a":383},{"d":"a","i":11,"ref":16.85,"gul":10.785714285714286,"grasp":15.772727272727273,"t":87.2,"o":1029,"a":375},{"d":"a","i":12,"ref":11.25,"gul":11.25,"grasp":11.25,"t":20.2,"o":133,"a":342},{"d":"a","i":13,"ref":117.38461538461539,"gul":104.06666666666666,"grasp":112.57142857142857,"t":33.4,"o":8375,"a":413},{"d":"a","i":14,"ref":181.63636363636363,"gul":177.1818181818182,"grasp":181.0,"t":45.0,"o":12402,"a":413},{"d":"a","i":15,"ref":149.33333333333334,"gul":148.0,"grasp":149.33333333333334,"t":21.3,"o":7367,"a":402},{"d":"a","i":16,"ref":85.0,"gul":85.0,"grasp":85.0,"t":20.2,"o":1108,"a":88},{"d":"a","i":17,"ref":36.5,"gul":36.5,"grasp":36.5,"t":20.2,"o":417,"a":83},{"d":"a","i":18,"ref":117.2,"gul":115.0,"grasp":117.0,"t":23.0,"o":2682,"a":90},{"d":"a","i":19,"ref":202.0,"gul":202.0,"grasp":202.0,"t":20.2,"o":2257,"a":134},{"d":"a","i":20,"ref":5.0,"gul":3.3333333333333335,"grasp":5.0,"t":20.1,"o":5,"a":5},{"d":"b","i":1,"ref":631.5,"gul":630.0,"grasp":631.5,"t":22.2,"o":11321,"a":185},{"d":"b","i":2,"ref":180.63636363636363,"gul":172.25,"grasp":179.0,"t":26.5,"o":2162,"a":165},{"d":"b","i":3,"ref":149.6,"gul":136.3846153846154,"grasp":149.6,"t":22.2,"o":2070,"a":164},{"d":"b","i":4,"ref":155.94117647058823,"gul":147.3684210526316,"grasp":155.16666666666666,"t":33.2,"o":2448,"a":163},{"d":"b","i":5,"ref":368.0,"gul":339.6666666666667,"grasp":368.0,"t":24.3,"o":6468,"a":179},{"d":"b","i":6,"ref":84.02777777777777,"gul":78.37931034482759,"grasp":82.61290322580645,"t":35.2,"o":1857,"a":165},{"d":"b","i":7,"ref":108.0,"gul":108.0,"grasp":108.0,"t":20.2,"o":1841,"a":165},{"d":"b","i":8,"ref":227.1,"gul":194.91666666666666,"grasp":225.0,"t":35.5,"o":12334,"a":398},{"d":"b","i":9,"ref":82.5,"gul":71.1875,"grasp":81.57142857142857,"t":42.3,"o":5581,"a":417},{"d":"b","i":10,"ref":444.0,"gul":441.6666666666667,"grasp":444.0,"t":20.7,"o":14952,"a":482},{"d":"b","i":11,"ref":898.8,"gul":879.2,"grasp":891.5,"t":74.2,"o":45112,"a":482},{"d":"b","i":12,"ref":567.6363636363636,"gul":528.5,"grasp":565.5454545454545,"t":106.1,"o":28263,"a":483},{"d":"b","i":13,"ref":757.0,"gul":712.3,"grasp":751.1111111111111,"t":43.8,"o":38214,"a":483},{"d":"b","i":14,"ref":885.1666666666666,"gul":860.6666666666666,"grasp":875.0,"t":46.0,"o":38202,"a":483},{"d":"b","i":15,"ref":166.14285714285714,"gul":139.0,"grasp":161.66666666666666,"t":69.7,"o":11541,"a":398},{"d":"x","i":1,"ref":70.84848484848484,"gul":57.8,"grasp":68.45454545454545,"t":67.9,"o":1949,"a":164},{"d":"x","i":2,"ref":217.66666666666666,"gul":170.33333333333334,"grasp":217.66666666666666,"t":32.5,"o":2942,"a":168},{"d":"x","i":3,"ref":667.6666666666666,"gul":664.0,"grasp":667.3333333333334,"t":22.7,"o":11330,"a":180},{"d":"x","i":4,"ref":202.75,"gul":180.5,"grasp":194.25,"t":27.1,"o":2732,"a":172},{"d":"x","i":5,"ref":628.6666666666666,"gul":627.0,"grasp":628.6666666666666,"t":20.9,"o":11024,"a":182},{"d":"x","i":6,"ref":191.85714285714286,"gul":177.75,"grasp":188.14285714285714,"t":39.6,"o":2704,"a":168},{"d":"x","i":7,"ref":115.15384615384616,"gul":107.28571428571429,"grasp":113.0,"t":40.9,"o":8725,"a":418},{"d":"x","i":8,"ref":438.22222222222223,"gul":411.6,"grasp":420.1,"t":80.7,"o":20364,"a":482},{"d":"x","i":9,"ref":819.875,"gul":800.0,"grasp":812.125,"t":54.7,"o":39701,"a":483},{"d":"x","i":10,"ref":964.625,"gul":910.5555555555555,"grasp":921.8888888888889,"t":39.6,"o":44193,"a":482},{"d":"x","i":11,"ref":1060.0,"gul":1045.5,"grasp":1056.5,"t":22.5,"o":38657,"a":483},{"d":"x","i":12,"ref":1339.6666666666667,"gul":1321.0,"grasp":1335.6666666666667,"t":42.1,"o":52322,"a":483},{"d":"x","i":13,"ref":1060.7142857142858,"gul":1046.4285714285713,"grasp":1054.4285714285713,"t":75.1,"o":49992,"a":483},{"d":"x","i":14,"ref":1633.6666666666667,"gul":1607.6666666666667,"grasp":1625.6666666666667,"t":35.1,"o":68064,"a":483},{"d":"x","i":15,"ref":263.90909090909093,"gul":242.55555555555554,"grasp":258.8,"t":30.1,"o":2839,"a":171}];
+// Por instância: referência do desafio (ref), gulosa, GRASP (paciência 10 s), tempo do GRASP (t, s),
+// pedidos (o), corredores (a), solução final entregue (fin) e tempo do solver completo (tf, s)
+const RESULTADOS = [{"d":"a","i":1,"ref":15.0,"gul":15.0,"grasp":15.0,"t":20.2,"o":61,"a":116,"fin":15.0,"tf":20.4},{"d":"a","i":2,"ref":2.0,"gul":2.0,"grasp":2.0,"t":20.2,"o":7,"a":33,"fin":2.0,"tf":20.3},{"d":"a","i":3,"ref":12.0,"gul":7.5,"grasp":12.0,"t":21.9,"o":82,"a":124,"fin":12.0,"tf":22.1},{"d":"a","i":4,"ref":3.5,"gul":3.5,"grasp":3.5,"t":20.2,"o":16,"a":91,"fin":3.5,"tf":20.4},{"d":"a","i":5,"ref":177.875,"gul":149.08,"grasp":176.75,"t":30.1,"o":2625,"a":161,"fin":177.875,"tf":150.4},{"d":"a","i":6,"ref":691.0,"gul":685.0,"grasp":691.0,"t":20.4,"o":10341,"a":184,"fin":691.0,"tf":31.5},{"d":"a","i":7,"ref":392.25,"gul":371.25,"grasp":387.75,"t":28.4,"o":8320,"a":180,"fin":392.25,"tf":152.2},{"d":"a","i":8,"ref":162.94117647058823,"gul":142.0,"grasp":159.05882352941177,"t":40.1,"o":2185,"a":168,"fin":162.941176,"tf":168.8},{"d":"a","i":9,"ref":4.416666666666667,"gul":3.2,"grasp":4.176470588235294,"t":25.2,"o":70,"a":304,"fin":4.416667,"tf":28.9},{"d":"a","i":10,"ref":17.112244897959183,"gul":12.543478260869565,"grasp":16.247311827956988,"t":62.2,"o":1602,"a":383,"fin":16.619048,"tf":401.4},{"d":"a","i":11,"ref":16.85,"gul":10.785714285714286,"grasp":15.772727272727273,"t":87.2,"o":1029,"a":375,"fin":16.52381,"tf":245.5},{"d":"a","i":12,"ref":11.25,"gul":11.25,"grasp":11.25,"t":20.2,"o":133,"a":342,"fin":11.25,"tf":22.1},{"d":"a","i":13,"ref":117.38461538461539,"gul":104.06666666666666,"grasp":112.57142857142857,"t":33.4,"o":8375,"a":413,"fin":117.384615,"tf":168.4},{"d":"a","i":14,"ref":181.63636363636363,"gul":177.1818181818182,"grasp":181.0,"t":45.0,"o":12402,"a":413,"fin":181.636364,"tf":174.0},{"d":"a","i":15,"ref":149.33333333333334,"gul":148.0,"grasp":149.33333333333334,"t":21.3,"o":7367,"a":402,"fin":149.333333,"tf":26.8},{"d":"a","i":16,"ref":85.0,"gul":85.0,"grasp":85.0,"t":20.2,"o":1108,"a":88,"fin":85.0,"tf":21.0},{"d":"a","i":17,"ref":36.5,"gul":36.5,"grasp":36.5,"t":20.2,"o":417,"a":83,"fin":36.5,"tf":20.4},{"d":"a","i":18,"ref":117.2,"gul":115.0,"grasp":117.0,"t":23.0,"o":2682,"a":90,"fin":117.2,"tf":54.1},{"d":"a","i":19,"ref":202.0,"gul":202.0,"grasp":202.0,"t":20.2,"o":2257,"a":134,"fin":202.0,"tf":21.1},{"d":"a","i":20,"ref":5.0,"gul":3.3333333333333335,"grasp":5.0,"t":20.1,"o":5,"a":5,"fin":5.0,"tf":20.1},{"d":"b","i":1,"ref":631.5,"gul":630.0,"grasp":631.5,"t":22.2,"o":11321,"a":185,"fin":631.5,"tf":33.8},{"d":"b","i":2,"ref":180.63636363636363,"gul":172.25,"grasp":179.0,"t":26.5,"o":2162,"a":165,"fin":180.636364,"tf":136.9},{"d":"b","i":3,"ref":149.6,"gul":136.3846153846154,"grasp":149.6,"t":22.2,"o":2070,"a":164,"fin":149.6,"tf":128.5},{"d":"b","i":4,"ref":155.94117647058823,"gul":147.3684210526316,"grasp":155.16666666666666,"t":33.2,"o":2448,"a":163,"fin":155.941176,"tf":179.8},{"d":"b","i":5,"ref":368.0,"gul":339.6666666666667,"grasp":368.0,"t":24.3,"o":6468,"a":179,"fin":368.0,"tf":39.7},{"d":"b","i":6,"ref":84.02777777777777,"gul":78.37931034482759,"grasp":82.61290322580645,"t":35.2,"o":1857,"a":165,"fin":83.136364,"tf":148.5},{"d":"b","i":7,"ref":108.0,"gul":108.0,"grasp":108.0,"t":20.2,"o":1841,"a":165,"fin":108.0,"tf":20.8},{"d":"b","i":8,"ref":227.1,"gul":194.91666666666666,"grasp":225.0,"t":35.5,"o":12334,"a":398,"fin":227.1,"tf":174.8},{"d":"b","i":9,"ref":82.5,"gul":71.1875,"grasp":81.57142857142857,"t":42.3,"o":5581,"a":417,"fin":82.5,"tf":181.3},{"d":"b","i":10,"ref":444.0,"gul":441.6666666666667,"grasp":444.0,"t":20.7,"o":14952,"a":482,"fin":444.0,"tf":158.7},{"d":"b","i":11,"ref":898.8,"gul":879.2,"grasp":891.5,"t":74.2,"o":45112,"a":482,"fin":898.8,"tf":362.9},{"d":"b","i":12,"ref":567.6363636363636,"gul":528.5,"grasp":565.5454545454545,"t":106.1,"o":28263,"a":483,"fin":567.636364,"tf":380.2},{"d":"b","i":13,"ref":757.0,"gul":712.3,"grasp":751.1111111111111,"t":43.8,"o":38214,"a":483,"fin":757.111111,"tf":268.4},{"d":"b","i":14,"ref":885.1666666666666,"gul":860.6666666666666,"grasp":875.0,"t":46.0,"o":38202,"a":483,"fin":885.166667,"tf":261.6},{"d":"b","i":15,"ref":166.14285714285714,"gul":139.0,"grasp":161.66666666666666,"t":69.7,"o":11541,"a":398,"fin":166.142857,"tf":194.0},{"d":"x","i":1,"ref":70.84848484848484,"gul":57.8,"grasp":68.45454545454545,"t":67.9,"o":1949,"a":164,"fin":69.411765,"tf":308.2},{"d":"x","i":2,"ref":217.66666666666666,"gul":170.33333333333334,"grasp":217.66666666666666,"t":32.5,"o":2942,"a":168,"fin":217.666667,"tf":32.2},{"d":"x","i":3,"ref":667.6666666666666,"gul":664.0,"grasp":667.3333333333334,"t":22.7,"o":11330,"a":180,"fin":667.666667,"tf":73.2},{"d":"x","i":4,"ref":202.75,"gul":180.5,"grasp":194.25,"t":27.1,"o":2732,"a":172,"fin":202.75,"tf":148.5},{"d":"x","i":5,"ref":628.6666666666666,"gul":627.0,"grasp":628.6666666666666,"t":20.9,"o":11024,"a":182,"fin":628.666667,"tf":113.6},{"d":"x","i":6,"ref":191.85714285714286,"gul":177.75,"grasp":188.14285714285714,"t":39.6,"o":2704,"a":168,"fin":191.5,"tf":186.7},{"d":"x","i":7,"ref":115.15384615384616,"gul":107.28571428571429,"grasp":113.0,"t":40.9,"o":8725,"a":418,"fin":115.153846,"tf":180.3},{"d":"x","i":8,"ref":438.22222222222223,"gul":411.6,"grasp":420.1,"t":80.7,"o":20364,"a":482,"fin":438.222222,"tf":275.5},{"d":"x","i":9,"ref":819.875,"gul":800.0,"grasp":812.125,"t":54.7,"o":39701,"a":483,"fin":819.875,"tf":282.4},{"d":"x","i":10,"ref":964.625,"gul":910.5555555555555,"grasp":921.8888888888889,"t":39.6,"o":44193,"a":482,"fin":964.625,"tf":286.7},{"d":"x","i":11,"ref":1060.0,"gul":1045.5,"grasp":1056.5,"t":22.5,"o":38657,"a":483,"fin":1060.0,"tf":212.8},{"d":"x","i":12,"ref":1339.6666666666667,"gul":1321.0,"grasp":1335.6666666666667,"t":42.1,"o":52322,"a":483,"fin":1339.666667,"tf":228.0},{"d":"x","i":13,"ref":1060.7142857142858,"gul":1046.4285714285713,"grasp":1054.4285714285713,"t":75.1,"o":49992,"a":483,"fin":1060.714286,"tf":344.4},{"d":"x","i":14,"ref":1633.6666666666667,"gul":1607.6666666666667,"grasp":1625.6666666666667,"t":35.1,"o":68064,"a":483,"fin":1633.666667,"tf":256.8},{"d":"x","i":15,"ref":263.90909090909093,"gul":242.55555555555554,"grasp":258.8,"t":30.1,"o":2839,"a":171,"fin":263.909091,"tf":167.6}];
+
+// x/0010 sem o corredor 284 (8 corredores): unidades da onda escolhida pela gulosa e pelo HiGHS
+const EMPACOTAMENTO = {lb: 7668, gulosa: 7636, highs: 7693, corredores: 8, escalaMin: 7500, escalaMax: 7760};
+// a/0009: razão a cada pergunta do Dinkelbach; na última o HiGHS prova que não há melhor
+const DINKELBACH = [4.176470588235294, 4.285714285714286, 4.416666666666667];
+// Média (nosso ÷ referência) e instâncias no melhor valor do desafio, a cada etapa do trabalho
+const EVOLUCAO = [
+  {etapa: "Gulosa", media: 0.9194, melhores: 8, cor: "#8A94A3"},
+  {etapa: "GRASP", media: 0.9878, melhores: 18, cor: "#9FD5B4"},
+  {etapa: "+ Dinkelbach", media: 0.9906, melhores: 22, cor: "#4DB57B"},
+  {etapa: "+ Busca exata", media: 0.9980, melhores: 43, cor: "#019B45"},
+  {etapa: "+ k fixo", media: 0.9984, melhores: 45, cor: "#006B30"},
+];
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TOLERANCIA = 1e-6;
@@ -714,7 +740,7 @@ const unidades = (mapa) => Object.values(mapa).reduce((s, q) => s + q, 0);
 const chip = (item, qtd) => `<span class="chip i${item}">i${item}${qtd === undefined ? "" : " ×" + qtd}</span>`;
 const razao = (r, campo) => r[campo] / r.ref;
 const media = (lista) => lista.reduce((s, v) => s + v, 0) / lista.length;
-const igualReferencia = (r) => r.grasp >= r.ref - TOLERANCIA;
+const alcanca = (r, campo) => r[campo] >= r.ref - TOLERANCIA;
 function el(tag, attrs = {}, texto) {
   const e = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -812,28 +838,31 @@ montarOtimo();
 /* ====================== resultados ====================== */
 const DATASETS = [["A", "a"], ["B", "b"], ["X", "x"]];
 function montarResumo() {
-  const empates = RESULTADOS.filter(igualReferencia).length;
+  const empates = RESULTADOS.filter((r) => alcanca(r, "fin")).length;
+  const tempoMaximo = Math.max(...RESULTADOS.map((r) => r.tf));
   document.getElementById("ladrilhos-gerais").innerHTML = [
     ["50/50", "soluções viáveis no checker oficial"],
-    [pct(media(RESULTADOS.map((r) => razao(r, "grasp")))), "da referência, em média"],
-    [String(empates), "instâncias iguais à referência"],
-    [num(media(RESULTADOS.map((r) => r.t)), 0) + " s", "tempo médio por instância"],
+    [pct(media(RESULTADOS.map((r) => razao(r, "fin"))), 2), "da referência, em média"],
+    [String(empates), "instâncias iguais ou acima da referência"],
+    [num(media(RESULTADOS.map((r) => r.tf)), 0) + " s", `tempo médio (máximo: ${num(tempoMaximo, 0)} s)`],
   ].map(([g, r]) => `<div class="ladrilho"><div class="grande">${g}</div><div class="rotulo">${r}</div></div>`).join("");
 
+  const coluna = (lista, campo, classe = "") => `<td class="${classe}">${pct(media(lista.map((r) => razao(r, campo))), 2)}</td>`;
   const linha = (rotulo, lista, forte) =>
-    `<tr class="${forte ? "forte" : ""}"><td>${rotulo}</td><td>${lista.length}</td><td>${pct(media(lista.map((r) => razao(r, "gul"))))}</td>` +
-    `<td class="ok">${pct(media(lista.map((r) => razao(r, "grasp"))))}</td><td>${lista.filter(igualReferencia).length}</td></tr>`;
+    `<tr class="${forte ? "forte" : ""}"><td>${rotulo}</td><td>${lista.length}</td>` +
+    coluna(lista, "gul") + coluna(lista, "grasp") + coluna(lista, "fin", "ok") +
+    `<td>${lista.filter((r) => alcanca(r, "fin")).length}</td></tr>`;
   document.getElementById("tabela-resumo").innerHTML =
-    "<tr><th>Dataset</th><th>Instâncias</th><th>Gulosa</th><th>GRASP</th><th>Iguais à referência</th></tr>" +
+    "<tr><th>Dataset</th><th>Instâncias</th><th>Gulosa</th><th>GRASP</th><th>Final</th><th>≥ referência</th></tr>" +
     DATASETS.map(([rotulo, ds]) => linha(rotulo, RESULTADOS.filter((r) => r.d === ds), false)).join("") +
     linha("Todos", RESULTADOS, true);
 }
 function montarGraficoInstancias() {
   const svg = document.getElementById("grafico-instancias");
-  const minimo = 0.6, base = 500, altura = 440, x0 = 90, espacoGrupo = 50;
+  const minimo = 0.9, base = 500, altura = 440, x0 = 90, espacoGrupo = 50;
   const largura = (1440 - x0 - 10 - espacoGrupo * (DATASETS.length - 1)) / RESULTADOS.length;
   const y = (v) => base - ((Math.max(minimo, v) - minimo) / (1 - minimo)) * altura;
-  for (let v = minimo; v <= 1 + TOLERANCIA; v += 0.1) {
+  for (let v = minimo; v <= 1 + TOLERANCIA; v += 0.02) {
     svg.appendChild(el("line", {x1: x0 - 10, x2: 1435, y1: y(v), y2: y(v), stroke: "#E3E7EC", "stroke-width": 2}));
     svg.appendChild(el("text", {x: x0 - 18, y: y(v) + 9, "font-size": 26, "text-anchor": "end", fill: "#46505E"}, pct(v, 0)));
   }
@@ -843,22 +872,91 @@ function montarGraficoInstancias() {
     const inicio = x;
     for (const r of linhas) {
       const barra = largura * 0.4;
-      svg.appendChild(el("rect", {x: x + largura * 0.08, y: y(razao(r, "gul")), width: barra, height: base - y(razao(r, "gul")), fill: "#8A94A3", rx: 3}));
-      svg.appendChild(el("rect", {x: x + largura * 0.5, y: y(razao(r, "grasp")), width: barra, height: base - y(razao(r, "grasp")), fill: "#019B45", rx: 3}));
-      if (igualReferencia(r)) svg.appendChild(el("text", {x: x + largura * 0.7, y: y(1) - 8, "font-size": 22, "text-anchor": "middle", fill: "#006B30"}, "★"));
+      const fin = Math.min(razao(r, "fin"), 1);
+      svg.appendChild(el("rect", {x: x + largura * 0.08, y: y(razao(r, "grasp")), width: barra, height: base - y(razao(r, "grasp")), fill: "#9FD5B4", rx: 3}));
+      svg.appendChild(el("rect", {x: x + largura * 0.5, y: y(fin), width: barra, height: base - y(fin), fill: "#019B45", rx: 3}));
+      if (alcanca(r, "fin")) svg.appendChild(el("text", {x: x + largura * 0.7, y: y(1) - 8, "font-size": 22, "text-anchor": "middle", fill: "#006B30"}, "★"));
       x += largura;
     }
     svg.appendChild(el("text", {x: (inicio + x) / 2, y: base + 50, "font-size": 32, "font-weight": 800, "text-anchor": "middle"}, `Dataset ${rotulo}`));
     svg.appendChild(el("text", {x: (inicio + x) / 2, y: base + 86, "font-size": 26, "text-anchor": "middle", fill: "#46505E"},
-      `GRASP: ${pct(media(linhas.map((r) => razao(r, "grasp"))))} em média`));
+      `Final: ${pct(media(linhas.map((r) => razao(r, "fin"))), 2)} em média`));
     if (g < DATASETS.length - 1) {
       svg.appendChild(el("line", {x1: x + espacoGrupo / 2, x2: x + espacoGrupo / 2, y1: 20, y2: base + 90, stroke: "#C9CFD6", "stroke-width": 3, "stroke-dasharray": "8 8"}));
       x += espacoGrupo;
     }
   });
 }
+function montarGraficoEmpacotamento() {
+  const svg = document.getElementById("grafico-empacotamento");
+  const {lb, gulosa, highs, corredores, escalaMin, escalaMax} = EMPACOTAMENTO;
+  const base = 360, topo = 40;
+  const y = (v) => base - ((v - escalaMin) / (escalaMax - escalaMin)) * (base - topo);
+  const barras = [["Gulosa", gulosa, "#8A94A3", 130], ["HiGHS", highs, "#019B45", 420]];
+  for (const [rotulo, valor, cor, x] of barras) {
+    svg.appendChild(el("rect", {x, y: y(valor), width: 170, height: base - y(valor), fill: cor, rx: 6}));
+    svg.appendChild(el("text", {x: x + 85, y: y(valor) - 12, "font-size": 30, "font-weight": 800, "text-anchor": "middle"}, num(valor, 0)));
+    svg.appendChild(el("text", {x: x + 85, y: base + 38, "font-size": 30, "font-weight": 800, "text-anchor": "middle"}, rotulo));
+  }
+  svg.appendChild(el("text", {x: 215, y: base + 76, "font-size": 26, "font-weight": 700, "text-anchor": "middle", fill: "#C62828"}, "abaixo do mínimo ✘"));
+  svg.appendChild(el("text", {x: 505, y: base + 76, "font-size": 26, "font-weight": 700, "text-anchor": "middle", fill: "#006B30"},
+    `razão ${num(highs / corredores, 1)} ✔`));
+  svg.appendChild(el("line", {x1: 90, x2: 700, y1: y(lb), y2: y(lb), stroke: "#C62828", "stroke-width": 4, "stroke-dasharray": "12 8"}));
+  svg.appendChild(el("line", {x1: 10, x2: 50, y1: 452, y2: 452, stroke: "#C62828", "stroke-width": 4, "stroke-dasharray": "12 8"}));
+  svg.appendChild(el("text", {x: 60, y: 460, "font-size": 22, fill: "#46505E"},
+    `mínimo da onda (LB) = ${num(lb, 0)} · eixo começa em ${num(escalaMin, 0)}`));
+}
+
+function montarGraficoDinkelbach() {
+  const svg = document.getElementById("grafico-dinkelbach");
+  const minimo = 4.1, maximo = 4.5, base = 380, topo = 50, x0 = 90, passo = 160;
+  const y = (v) => base - ((v - minimo) / (maximo - minimo)) * (base - topo);
+  for (let v = minimo; v <= maximo + TOLERANCIA; v += 0.1) {
+    svg.appendChild(el("line", {x1: x0 - 10, x2: 710, y1: y(v), y2: y(v), stroke: "#E3E7EC", "stroke-width": 2}));
+    svg.appendChild(el("text", {x: x0 - 18, y: y(v) + 8, "font-size": 22, "text-anchor": "end", fill: "#46505E"}, num(v, 1)));
+  }
+  // Degraus: a razão fica constante até a próxima pergunta e então sobe.
+  const caminho = DINKELBACH.map((v, k) => {
+    const x = x0 + 40 + k * passo;
+    return k === 0 ? `M ${x} ${y(v)}` : `H ${x} V ${y(v)}`;
+  }).join(" ");
+  svg.appendChild(el("path", {d: caminho, fill: "none", stroke: "#019B45", "stroke-width": 6}));
+  DINKELBACH.forEach((v, k) => {
+    const x = x0 + 40 + k * passo, ultimo = k === DINKELBACH.length - 1;
+    svg.appendChild(el("circle", {cx: x, cy: y(v), r: 13, fill: ultimo ? "#006B30" : "#019B45"}));
+    svg.appendChild(el("text", {x, y: y(v) - 24, "font-size": 28, "font-weight": 800, "text-anchor": "middle"}, num(v, 2)));
+    svg.appendChild(el("text", {x, y: base + 40, "font-size": 24, "text-anchor": "middle", fill: "#46505E"}, `pergunta ${k + 1}`));
+  });
+  const ultimoX = x0 + 40 + (DINKELBACH.length - 1) * passo;
+  const ultimoY = y(DINKELBACH[DINKELBACH.length - 1]);
+  svg.appendChild(el("text", {x: ultimoX + 30, y: ultimoY + 50, "font-size": 24, "font-weight": 800, fill: "#006B30"}, "“não existe"));
+  svg.appendChild(el("text", {x: ultimoX + 30, y: ultimoY + 80, "font-size": 24, "font-weight": 800, fill: "#006B30"}, "melhor”: ótimo"));
+  svg.appendChild(el("text", {x: ultimoX + 30, y: ultimoY + 110, "font-size": 24, "font-weight": 800, fill: "#006B30"}, "provado ✔"));
+}
+
+function montarGraficoEvolucao() {
+  const svg = document.getElementById("grafico-evolucao");
+  const minimo = 0.9, base = 470, altura = 400, x0 = 110, largura = (1440 - x0 - 20) / EVOLUCAO.length;
+  const y = (v) => base - ((v - minimo) / (1 - minimo)) * altura;
+  for (let v = minimo; v <= 1 + TOLERANCIA; v += 0.02) {
+    svg.appendChild(el("line", {x1: x0 - 10, x2: 1430, y1: y(v), y2: y(v), stroke: "#E3E7EC", "stroke-width": 2}));
+    svg.appendChild(el("text", {x: x0 - 18, y: y(v) + 9, "font-size": 26, "text-anchor": "end", fill: "#46505E"}, pct(v, 0)));
+  }
+  EVOLUCAO.forEach(({etapa, media: valor, melhores, cor}, k) => {
+    const x = x0 + k * largura + largura * 0.15, w = largura * 0.7;
+    svg.appendChild(el("rect", {x, y: y(valor), width: w, height: base - y(valor), fill: cor, rx: 8}));
+    svg.appendChild(el("text", {x: x + w / 2, y: y(valor) - 14, "font-size": 34, "font-weight": 900, "text-anchor": "middle"}, pct(valor, 2)));
+    svg.appendChild(el("text", {x: x + w / 2, y: base + 44, "font-size": 29, "font-weight": 800, "text-anchor": "middle"}, etapa));
+    svg.appendChild(el("text", {x: x + w / 2, y: base + 84, "font-size": 28, "text-anchor": "middle", fill: "#006B30", "font-weight": 700}, `★ ${melhores} de 50`));
+  });
+  svg.appendChild(el("text", {x: 1430, y: 20, "font-size": 22, "text-anchor": "end", fill: "#46505E"}, "média de nosso ÷ referência · ★ = instâncias no melhor valor do desafio · eixo começa em 90%"));
+}
+
 montarResumo();
 montarGraficoInstancias();
+montarGraficoEmpacotamento();
+montarGraficoDinkelbach();
+montarGraficoEvolucao();
 
 /* ====================== início ====================== */
 ajustarEscala();
