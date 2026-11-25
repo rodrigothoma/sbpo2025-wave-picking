@@ -54,7 +54,7 @@ sbpo2025-wave-picking/
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
 ├── resultados/                 # saídas temporárias (ignoradas pelo git)
-└── apresentacao/               # material da apresentação de 5 minutos
+└── apresentacao/               # slides (index.html) e roteiro da apresentação
 ```
 
 ## Como usar
@@ -165,5 +165,7 @@ n_corredores
 
 - **Qualidade da solução (competitiva):** `nota = 10 × desempenho_do_grupo / melhor_desempenho_da_turma`;
   solução inviável no `checker.py` vale zero na instância.
-- **Apresentação (5 min):** 2 min de entendimento do problema + 3 min de abordagem e resultados
-  comparados com os valores de referência.
+- **Apresentação (10 a 20 min por grupo):** pelo menos 5 min dedicados só à descrição do
+  problema; o restante para a abordagem e os resultados comparados com os valores de
+  referência. Sem necessidade de formalismos: slides visuais (figuras e gráficos) e
+  explicações em alto nível, com coerência e qualidade técnica.
