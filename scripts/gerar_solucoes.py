@@ -3,22 +3,110 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import subprocess
 import sys
 import time
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from itertools import repeat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from avaliar import DATASETS_PADRAO, executar_checker_oficial
-from wave_picking import Instancia, Solucao, avaliar, escrever_solucao, ler_instancia
+from avaliar import DATASETS_PADRAO, TOLERANCIA_OBJETIVO, executar_checker_oficial
+from wave_picking import (
+    Instancia,
+    Solucao,
+    avaliar,
+    escrever_solucao,
+    ler_instancia,
+    ler_solucao,
+)
 from wave_picking.solvers import Grasp, GulosaPorCorredores, Solver
 from wave_picking.solvers.grasp import PACIENCIA_PADRAO, TEMPO_LIMITE_PADRAO
+from wave_picking.solvers.refino import SolverRefinoPorRemocao
 
 RAIZ = Path(__file__).resolve().parent.parent
-SOLVERS = ["grasp", "gulosa"]
+SOLVERS = ("grasp", "gulosa", "refino")
+LOG_COLUNAS = [
+    "dataset",
+    "instancia",
+    "objetivo",
+    "objetivo_gulosa",
+    "objetivo_refino",
+    "avaliacoes",
+    "tempo_s",
+    "atingiu_limite",
+    "decisao",
+    "motivo",
+]
+
+
+@dataclass(frozen=True)
+class RegistroGeracao:
+    """Dados de uma instância processada.
+
+    Attributes:
+        dataset: Nome do dataset.
+        instancia: Nome do arquivo da instância.
+        objetivo: Objetivo da solução publicada, quando há uma.
+        objetivo_gulosa: Objetivo da solução da gulosa, ausente no modo GRASP.
+        objetivo_refino: Objetivo da solução do refino, ausente nos outros modos.
+        avaliacoes: Candidatas avaliadas pelo refino.
+        tempo_s: Tempo gasto no processamento, apenas informativo.
+        atingiu_limite: Se o refino atingiu ``MAX_AVALIACOES``.
+        decisao: ``gravou``, ``manteve``, ``fallback``, ``diagnostico`` ou ``erro``.
+        motivo: Descrição do erro, se houver.
+    """
+
+    dataset: str
+    instancia: str
+    objetivo: float | None = None
+    objetivo_gulosa: float | None = None
+    objetivo_refino: float | None = None
+    avaliacoes: int = 0
+    tempo_s: float = 0.0
+    atingiu_limite: bool = False
+    decisao: str = "erro"
+    motivo: str = ""
+
+    def como_registro_csv(self) -> dict[str, object]:
+        """Converte o registro para as colunas do CSV de log."""
+        return {
+            "dataset": self.dataset,
+            "instancia": self.instancia,
+            "objetivo": _formatar_numero(self.objetivo),
+            "objetivo_gulosa": _formatar_numero(self.objetivo_gulosa),
+            "objetivo_refino": _formatar_numero(self.objetivo_refino),
+            "avaliacoes": self.avaliacoes,
+            "tempo_s": f"{self.tempo_s:.4f}",
+            "atingiu_limite": self.atingiu_limite,
+            "decisao": self.decisao,
+            "motivo": self.motivo,
+        }
+
+
+@dataclass(frozen=True)
+class _ContextoGeracao:
+    """Configuração compartilhada pela geração de todos os datasets.
+
+    Attributes:
+        saida: Diretório onde as soluções são publicadas.
+        modo: Nome do solver escolhido.
+        processos: Quantidade de instâncias resolvidas ao mesmo tempo.
+        registros: Log acumulado de todas as instâncias processadas.
+    """
+
+    saida: Path
+    modo: str
+    processos: int
+    registros: list[RegistroGeracao]
+
+
+def _formatar_numero(valor: float | None) -> str:
+    """Formata um número opcional para o log."""
+    return "-" if valor is None else f"{valor:.6f}"
 
 
 def _validar_candidata(
@@ -38,42 +126,180 @@ def _validar_candidata(
     return resultado.objetivo if resultado.objetivo is not None else float("nan")
 
 
-def _gerar_solucao(solver: Solver, arquivo_instancia: Path, destino: Path) -> float:
-    """Valida a candidata temporária antes de substituir o destino e devolve o objetivo."""
+def _validar_destino(destino: Path) -> None:
+    """Impede que soluções sejam gravadas dentro de ``datasets/``."""
     raiz_datasets = (RAIZ / "datasets").resolve()
     if destino.resolve().is_relative_to(raiz_datasets) or destino.parent.resolve().is_relative_to(
         raiz_datasets
     ):
         raise ValueError("o destino da solução fica dentro de datasets/")
 
-    instancia = ler_instancia(arquivo_instancia)
-    solucao = solver.resolver(instancia)
+
+def _validar_e_calcular(
+    instancia: Instancia, arquivo_instancia: Path, solucao: Solucao, destino: Path
+) -> float | None:
+    """Aprova a candidata no checker ou devolve ``None`` quando rejeitada."""
+    _validar_destino(destino)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".candidata-", dir=destino.parent) as temporario:
+        candidata = Path(temporario) / destino.name
+        escrever_solucao(solucao, candidata)
+        try:
+            _validar_candidata(arquivo_instancia, candidata, instancia, solucao)
+        except (RuntimeError, ValueError):
+            return None
+    return avaliar(instancia, solucao).objetivo
+
+
+def _publicar(solucao: Solucao, destino: Path) -> None:
+    """Grava a solução aprovada de forma atômica."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     # O temporário fica no mesmo volume para que a substituição seja atômica.
     with TemporaryDirectory(prefix=".candidata-", dir=destino.parent) as temporario:
         candidata = Path(temporario) / destino.name
         escrever_solucao(solucao, candidata)
+        candidata.replace(destino)
+
+
+def _objetivo_anterior(instancia: Instancia, destino: Path) -> float | None:
+    """Lê o objetivo anterior, ou ``None`` se o arquivo estiver ausente ou inválido."""
+    if not destino.exists():
+        return None
+    try:
+        solucao = ler_solucao(destino)
+        avaliacao = avaliar(instancia, solucao)
+    except (OSError, ValueError, IndexError):
+        return None
+    return avaliacao.objetivo if avaliacao.viavel else None
+
+
+def _gerar_com_solver(
+    solver: Solver, arquivo_instancia: Path, destino: Path
+) -> tuple[Solucao, float]:
+    """Gera, valida e publica a solução de um solver simples."""
+    _validar_destino(destino)
+    instancia = ler_instancia(arquivo_instancia)
+    solucao = solver.resolver(instancia)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".candidata-", dir=destino.parent) as temporario:
+        candidata = Path(temporario) / destino.name
+        escrever_solucao(solucao, candidata)
         objetivo = _validar_candidata(arquivo_instancia, candidata, instancia, solucao)
         candidata.replace(destino)
-    return objetivo
+    return solucao, objetivo
 
 
-def _tentar_gerar(solver: Solver, arquivo_instancia: Path, destino: Path) -> tuple[bool, str]:
-    """Gera uma solução e descreve o resultado sem interromper o lote em caso de erro.
+def _processar_gulosa(
+    arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
+) -> RegistroGeracao:
+    """Processa uma instância no modo diagnóstico da gulosa."""
+    _, objetivo = _gerar_com_solver(GulosaPorCorredores(), arquivo_instancia, destino)
+    return RegistroGeracao(
+        dataset=dataset,
+        instancia=arquivo_instancia.name,
+        objetivo=objetivo,
+        objetivo_gulosa=objetivo,
+        tempo_s=time.perf_counter() - inicio,
+        decisao="diagnostico",
+    )
 
-    Returns:
-        Se a solução foi aprovada e a linha de relatório da instância.
-    """
-    nome = f"{arquivo_instancia.parent.name}/{arquivo_instancia.name}"
+
+def _processar_grasp(
+    solver: Solver, arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
+) -> RegistroGeracao:
+    """Processa uma instância com o GRASP e publica a solução aprovada."""
+    _, objetivo = _gerar_com_solver(solver, arquivo_instancia, destino)
+    return RegistroGeracao(
+        dataset=dataset,
+        instancia=arquivo_instancia.name,
+        objetivo=objetivo,
+        tempo_s=time.perf_counter() - inicio,
+        decisao="gravou",
+    )
+
+
+def _processar_refino(
+    arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
+) -> RegistroGeracao:
+    """Processa uma instância com o refino e o porteiro de entrega."""
+    instancia = ler_instancia(arquivo_instancia)
+    gulosa = GulosaPorCorredores().resolver(instancia)
+    objetivo_gulosa = avaliar(instancia, gulosa).objetivo
+    solver = SolverRefinoPorRemocao()
+    refino = solver.resolver(instancia)
+    objetivo_refino = avaliar(instancia, refino).objetivo
+    estatisticas = solver.ultima_execucao
+    anterior = _objetivo_anterior(instancia, destino)
+
+    aprovadas: list[tuple[str, Solucao, float]] = []
+    for origem, solucao in (("refino", refino), ("gulosa", gulosa)):
+        objetivo = _validar_e_calcular(instancia, arquivo_instancia, solucao, destino)
+        if objetivo is not None:
+            aprovadas.append((origem, solucao, objetivo))
+    if not aprovadas:
+        raise RuntimeError("checker oficial não aprovou nenhuma candidata")
+
+    origem, solucao, objetivo = max(aprovadas, key=lambda item: item[2])
+    if anterior is not None and objetivo <= anterior + TOLERANCIA_OBJETIVO:
+        decisao = "manteve"
+    else:
+        _publicar(solucao, destino)
+        decisao = "gravou" if origem == "refino" else "fallback"
+
+    return RegistroGeracao(
+        dataset=dataset,
+        instancia=arquivo_instancia.name,
+        objetivo=objetivo,
+        objetivo_gulosa=objetivo_gulosa,
+        objetivo_refino=objetivo_refino,
+        avaliacoes=estatisticas.avaliacoes,
+        tempo_s=time.perf_counter() - inicio,
+        atingiu_limite=estatisticas.atingiu_limite,
+        decisao=decisao,
+    )
+
+
+def _processar_instancia(
+    solver: Solver, arquivo_instancia: Path, destino: Path, modo: str
+) -> RegistroGeracao:
+    """Gera, valida e publica a solução de uma instância."""
     inicio = time.perf_counter()
+    dataset = arquivo_instancia.parent.name
+    if modo == "gulosa":
+        return _processar_gulosa(arquivo_instancia, destino, dataset, inicio)
+    if modo == "refino":
+        return _processar_refino(arquivo_instancia, destino, dataset, inicio)
+    return _processar_grasp(solver, arquivo_instancia, destino, dataset, inicio)
+
+
+def _formatar_registro(registro: RegistroGeracao) -> str:
+    """Formata o resultado de uma instância para o relatório textual."""
+    nome = f"{registro.dataset}/{registro.instancia}"
+    if registro.decisao == "erro":
+        return f"{nome}: {registro.motivo}"
+    return (
+        f"{nome}: objetivo {_formatar_numero(registro.objetivo)} "
+        f"em {registro.tempo_s:.1f} s "
+        f"gulosa={_formatar_numero(registro.objetivo_gulosa)} "
+        f"refino={_formatar_numero(registro.objetivo_refino)} "
+        f"avaliacoes={registro.avaliacoes} decisao={registro.decisao}"
+    )
+
+
+def _tentar_gerar(
+    solver: Solver, arquivo_instancia: Path, destino: Path, modo: str
+) -> tuple[bool, RegistroGeracao]:
+    """Gera uma solução e descreve o resultado sem interromper o lote em caso de erro."""
+    dataset = arquivo_instancia.parent.name
     try:
-        objetivo = _gerar_solucao(solver, arquivo_instancia, destino)
+        registro = _processar_instancia(solver, arquivo_instancia, destino, modo)
     except Exception as erro:
-        return False, f"{nome}: {type(erro).__name__}: {erro}"
-    return True, f"{nome}: objetivo {objetivo:.4f} em {time.perf_counter() - inicio:.1f} s"
+        motivo = f"{type(erro).__name__}: {erro}"
+        return False, RegistroGeracao(dataset, arquivo_instancia.name, motivo=motivo)
+    return True, registro
 
 
-def _gerar_dataset(solver: Solver, dataset: str, saida: Path, processos: int) -> bool:
+def _gerar_dataset(solver: Solver, dataset: str, contexto: _ContextoGeracao) -> bool:
     """Processa todas as instâncias do dataset e informa se todas passaram."""
     diretorio = RAIZ / "datasets" / dataset
     instancias = sorted(
@@ -83,51 +309,75 @@ def _gerar_dataset(solver: Solver, dataset: str, saida: Path, processos: int) ->
         print(f"{dataset}: nenhuma instância encontrada em {diretorio}", file=sys.stderr)
         return False
 
-    destinos = [saida / dataset / arquivo.name for arquivo in instancias]
+    destinos = [contexto.saida / dataset / arquivo.name for arquivo in instancias]
     aprovadas = 0
-    for aprovada, relatorio in _executar(solver, instancias, destinos, processos):
-        print(relatorio, file=sys.stdout if aprovada else sys.stderr, flush=True)
+    resultados = _executar(solver, instancias, destinos, contexto.modo, contexto.processos)
+    for aprovada, registro in resultados:
+        print(
+            _formatar_registro(registro),
+            file=sys.stdout if aprovada else sys.stderr,
+            flush=True,
+        )
+        contexto.registros.append(registro)
         aprovadas += aprovada
     print(f"{dataset}: {aprovadas}/{len(instancias)} soluções aprovadas pelo checker oficial")
     return aprovadas == len(instancias)
 
 
 def _executar(
-    solver: Solver, instancias: list[Path], destinos: list[Path], processos: int
-) -> Iterator[tuple[bool, str]]:
+    solver: Solver,
+    instancias: list[Path],
+    destinos: list[Path],
+    modo: str,
+    processos: int,
+) -> Iterator[tuple[bool, RegistroGeracao]]:
     """Resolve as instâncias, em paralelo quando há mais de um processo.
 
-    Cada instância roda em um único processo, com o tempo limite do solver; o
-    paralelismo apenas resolve várias instâncias ao mesmo tempo. Os resultados são
-    produzidos na ordem das instâncias, assim que ficam prontos.
+    Cada instância roda em um único processo; o paralelismo apenas resolve várias
+    instâncias ao mesmo tempo. Os resultados são produzidos na ordem das instâncias.
     """
     if processos == 1:
         for arquivo, destino in zip(instancias, destinos, strict=True):
-            yield _tentar_gerar(solver, arquivo, destino)
+            yield _tentar_gerar(solver, arquivo, destino, modo)
         return
     with ProcessPoolExecutor(max_workers=processos) as executor:
-        yield from executor.map(_tentar_gerar, repeat(solver), instancias, destinos)
+        yield from executor.map(_tentar_gerar, repeat(solver), instancias, destinos, repeat(modo))
+
+
+def salvar_log(registros: list[RegistroGeracao], arquivo: Path) -> None:
+    """Grava o log estruturado em CSV, criando o diretório se necessário."""
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    with arquivo.open("w", newline="") as saida:
+        escritor = csv.DictWriter(saida, fieldnames=LOG_COLUNAS)
+        escritor.writeheader()
+        escritor.writerows(registro.como_registro_csv() for registro in registros)
+
+
+def _esta_dentro(caminho: Path, raiz: Path) -> bool:
+    """Indica se o caminho é a raiz ou está dentro dela."""
+    alvo = raiz.resolve()
+    resolvido = caminho.resolve()
+    return resolvido == alvo or resolvido.is_relative_to(alvo)
 
 
 def _criar_solver(argumentos: argparse.Namespace) -> Solver:
     """Instancia o solver escolhido na linha de comando."""
     if argumentos.solver == "gulosa":
         return GulosaPorCorredores()
+    if argumentos.solver == "refino":
+        return SolverRefinoPorRemocao()
     return Grasp(
         tempo_limite=argumentos.tempo, paciencia=argumentos.paciencia, semente=argumentos.semente
     )
 
 
-def main() -> int:
-    """Gera as soluções dos datasets selecionados.
-
-    Returns:
-        Código zero se todas as instâncias passaram, ou um se houve falha no lote.
-    """
+def _criar_parser() -> argparse.ArgumentParser:
+    """Define os argumentos de linha de comando do gerador."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--datasets", nargs="+", choices=DATASETS_PADRAO, default=DATASETS_PADRAO)
     parser.add_argument("--saida", type=Path, default=RAIZ / "solucoes")
-    parser.add_argument("--solver", choices=SOLVERS, default="grasp")
+    parser.add_argument("--solver", choices=SOLVERS, default="refino")
+    parser.add_argument("--log-csv", type=Path)
     parser.add_argument(
         "--tempo",
         type=float,
@@ -144,14 +394,37 @@ def main() -> int:
     parser.add_argument(
         "--processos", type=int, default=1, help="instâncias resolvidas ao mesmo tempo"
     )
+    return parser
+
+
+def main() -> int:
+    """Gera as soluções dos datasets selecionados.
+
+    Returns:
+        Código zero se todas as instâncias passaram, ou um se houve falha no lote.
+    """
+    parser = _criar_parser()
     argumentos = parser.parse_args()
     if argumentos.processos < 1:
         parser.error("--processos deve ser pelo menos 1")
+    if argumentos.solver == "gulosa" and _esta_dentro(argumentos.saida, RAIZ / "solucoes"):
+        print(
+            "no modo gulosa, --saida não pode ser solucoes/ nem estar dentro dela",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("resultado determinístico; tempo e avaliações são apenas informativos")
     solver = _criar_solver(argumentos)
-    resultados = [
-        _gerar_dataset(solver, dataset, argumentos.saida, argumentos.processos)
-        for dataset in argumentos.datasets
-    ]
+    contexto = _ContextoGeracao(
+        saida=argumentos.saida,
+        modo=argumentos.solver,
+        processos=argumentos.processos,
+        registros=[],
+    )
+    resultados = [_gerar_dataset(solver, dataset, contexto) for dataset in argumentos.datasets]
+    if argumentos.log_csv is not None:
+        salvar_log(contexto.registros, argumentos.log_csv)
     return int(not all(resultados))
 
 
