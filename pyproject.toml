@@ -21,6 +21,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+viz = [
+    "matplotlib>=3.9",
+]
 
 [tool.ruff]
 line-length = 100
@@ -55,6 +58,10 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 files = ["src", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+module = "matplotlib.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
