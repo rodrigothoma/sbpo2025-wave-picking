@@ -94,6 +94,79 @@ def test_publica_solucao_aprovada(
     assert list(destino.parent.iterdir()) == [destino]
 
 
+def test_publica_solucao_do_dinkelbach(
+    executar_gerador: Callable[..., int], arquivo_exemplo: Path, tmp_path: Path
+) -> None:
+    """Com ``--solver dinkelbach``, o exemplo do enunciado chega ao ótimo 5."""
+    arquivo = _copiar_instancia(arquivo_exemplo, tmp_path)
+
+    assert executar_gerador("--solver", "dinkelbach", "--tempo", "0.1", "--tempo-pli", "10") == 0
+
+    solucao = ler_solucao(tmp_path / "saida" / "b" / arquivo.name)
+    assert avaliar(ler_instancia(arquivo), solucao).objetivo == 5
+
+
+def _gerar_com_apenas_melhorias(
+    executar_gerador: Callable[..., int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    publicada: Solucao,
+) -> Solucao:
+    """Publica ``publicada``, roda a gulosa com ``--apenas-melhorias`` e lê o resultado."""
+    arquivo = _copiar_instancia(arquivo_exemplo, tmp_path)
+    destino = tmp_path / "saida" / "b" / arquivo.name
+    escrever_solucao(publicada, destino)
+
+    assert executar_gerador("--solver", "gulosa", "--apenas-melhorias") == 0
+
+    return ler_solucao(destino)
+
+
+def test_apenas_melhorias_mantem_publicada_melhor(
+    executar_gerador: Callable[..., int], arquivo_exemplo: Path, tmp_path: Path
+) -> None:
+    """A gulosa (razão 10/3) não substitui a solução ótima publicada (razão 5)."""
+    otima = Solucao([0, 1, 2, 4], [1, 3])
+    resultado = _gerar_com_apenas_melhorias(executar_gerador, arquivo_exemplo, tmp_path, otima)
+    assert resultado == otima
+
+
+def test_apenas_melhorias_substitui_publicada_pior(
+    executar_gerador: Callable[..., int], arquivo_exemplo: Path, tmp_path: Path
+) -> None:
+    """A gulosa (razão 10/3) substitui uma solução publicada pior (razão 2,5)."""
+    resultado = _gerar_com_apenas_melhorias(
+        executar_gerador, arquivo_exemplo, tmp_path, Solucao([0, 4], [0, 1])
+    )
+    assert resultado == GulosaPorCorredores().resolver(ler_instancia(arquivo_exemplo))
+
+
+def test_publica_solucao_do_solver_completo(
+    executar_gerador: Callable[..., int], arquivo_exemplo: Path, tmp_path: Path
+) -> None:
+    """Com ``--solver completo``, o exemplo do enunciado chega ao ótimo 5."""
+    arquivo = _copiar_instancia(arquivo_exemplo, tmp_path)
+
+    assert (
+        executar_gerador(
+            "--solver",
+            "completo",
+            "--tempo",
+            "0.1",
+            "--tempo-busca",
+            "5",
+            "--tempo-k-fixo",
+            "5",
+            "--tempo-pli",
+            "5",
+        )
+        == 0
+    )
+
+    solucao = ler_solucao(tmp_path / "saida" / "b" / arquivo.name)
+    assert avaliar(ler_instancia(arquivo), solucao).objetivo == 5
+
+
 def test_preserva_arquivo_apos_rejeicao_do_checker(
     executar_gerador: Callable[..., int],
     arquivo_exemplo: Path,

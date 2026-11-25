@@ -1,4 +1,8 @@
-# Roteiro da apresentação (20 min, 24 slides)
+# Roteiro da apresentação (até 20 min, 25 slides)
+
+Orientações da banca: mínimo de 10 e máximo de 20 minutos por grupo, com pelo menos
+5 minutos só sobre a descrição do problema; sem formalismos, com figuras e gráficos e
+explicações em alto nível.
 
 ## Como abrir
 
@@ -19,10 +23,10 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
 | Tempo | Slides | Quem | Conteúdo |
 |-------|--------|------|----------|
 | 0:00–5:00 | 1–7 | Pessoa 1 | O problema: armazém, dados, objetivo, restrições, solução ótima, datasets |
-| 5:00–8:30 | 8–12 | Pessoa 2 | Visão geral, organização do código, ferramentas e solver, pré-processamento, como funciona a gulosa |
-| 8:30–11:30 | 13–15 | Pessoa 3 | Gulosa no exemplo, código, o que é GRASP |
-| 11:30–15:30 | 16–19 | Pessoa 4 | Sorteio da ordem, busca local, código do GRASP, quando parar |
-| 15:30–20:00 | 20–24 | Pessoa 5 | Como comparamos, resultados, conclusão, agradecimento |
+| 5:00–8:00 | 8–11 | Pessoa 2 | Visão geral, organização do código, o que é um solver, pré-processamento |
+| 8:00–11:30 | 12–16 | Pessoa 3 | Gulosa (como funciona, exemplo, código), GRASP e busca local |
+| 11:30–15:30 | 17–20 | Pessoa 4 | O gargalo nos pedidos, busca exata, corredores apontados pelo HiGHS, Dinkelbach |
+| 15:30–19:30 | 21–25 | Pessoa 5 | Resultados, evolução por etapa, cada instância, conclusão, agradecimento |
 
 ## Pontos de fala
 
@@ -43,15 +47,24 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
   tudo. A, B e X são os conjuntos de instâncias que o desafio liberou para testar
   (A na 1ª fase; B e X na final; X ficou secreto até o fim). 10 min por instância.
 
-**Parte 2: abordagem (11 min)**
+**Parte 2: abordagem (6 min e 30 s)**
 
-- **8 Visão geral:** ler → pré-processar → gulosa → GRASP → checker oficial.
+- **8 Visão geral:** filtrar → GRASP → busca exata → k fixo → Dinkelbach → checker
+  oficial. Cada etapa recebe a solução da anterior e só a troca por uma melhor; tudo
+  cabe nos 10 minutos por instância do desafio. A busca exata (em destaque) foi a etapa
+  que mais melhorou as instâncias grandes.
 - **9 Organização do código:** não é um arquivo só. `gerar_solucoes.py` roda cada
-  instância e chama o `Grasp` (`grasp.py`), que coordena tudo: chama a construção
-  gulosa de `gulosa.py` a cada sorteio, completa a onda com `refinamento.py` e melhora
-  com `busca_local.py`. A solução só é gravada se o checker oficial aprovar.
-- **10 Solver:** solver de PLI (CPLEX, HiGHS) resolve um modelo matemático exato. No
-  nosso código, `Solver` é a interface de qualquer estratégia.
+  instância com o solver completo, uma cadeia de quatro etapas em que cada uma parte da
+  solução da anterior e só aceita melhorias: o GRASP dá a primeira solução boa; a busca
+  exata troca corredores e deixa o HiGHS escolher os pedidos; o `k_fixo` deixa o HiGHS
+  escolher os corredores; o Dinkelbach sobe a razão até o HiGHS provar que não dá mais.
+  A solução só é gravada se o checker oficial aprovar.
+- **10 Solver:** o HiGHS é gratuito e de código aberto. Ele recebe o problema escrito
+  como modelo matemático e devolve a melhor solução, provando que é a melhor quando
+  consegue. Com o armazém inteiro ele fica lento demais, por isso o usamos em pedaços
+  menores (os corredores já escolhidos, ou um grupo pequeno de corredores candidatos).
+  No nosso código, `Solver` é qualquer estratégia que recebe uma instância e devolve
+  uma solução; por isso as etapas se encaixam.
 - **11 Pré-processamento:** pedido maior que o UB, ou que pede mais do que o armazém
   tem, nunca entra; corredor sem item útil só piora a razão.
 - **12 Gulosa:** a ordem dos corredores é calculada **uma vez**. A cada corredor aberto,
@@ -61,32 +74,65 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
   C0 → P0. Resultado 3,33. P3 nunca entra porque o único i3 foi para o P1.
 - **14 Código:** as duas verificações do item 3: UB e estoque de cada item.
 - **15 GRASP:** o problema da gulosa é a ordem fixa. O GRASP sorteia uma nova ordem,
-  roda a mesma gulosa, guarda a melhor e repete centenas de vezes.
-- **16 Sorteio:** o sorteio acontece **no início de cada repetição**:
-  `chave = oferta × (1 − α·sorteio)`. Nesse sorteio o C3 sobe para 2º e a gulosa
-  chega a 5,00, o ótimo.
-- **17 Busca local:** retirar, acrescentar ou trocar um corredor; aceita a primeira
+  roda a mesma gulosa, guarda a melhor e repete centenas de vezes. No exemplo, a ordem
+  sorteada C1, C3, … já chega ao ótimo 5,00.
+- **16 Busca local:** retirar, acrescentar ou trocar um corredor; aceita a primeira
   mudança que melhora. Quando trava (ótimo local), recomeça de outra ordem sorteada.
-- **18 Código:** fase 1 (construções) e fase 2 (busca local). A primeira construção
-  é a gulosa original, então nunca ficamos pior que ela.
-- **19 Parada:** cada fase para após 10 s sem melhorar; o teto é 570 s.
+  Até aqui, chegamos a 98,8% da referência.
+
+**Parte 2b: o que fez a diferença (4 min)**
+
+- **17 O gargalo eram os pedidos:** a gulosa encaixa os pedidos um a um e deixa buracos
+  no estoque. Com os corredores fixos, o HiGHS acha a melhor combinação de pedidos em
+  frações de segundo. Em x/0010 com 8 corredores, a gulosa fica em 7 636 unidades,
+  abaixo do mínimo de 7 668; o HiGHS chega a 7 693, razão 961,6, contra 921,9 da nossa
+  solução de 9 corredores.
+- **18 Busca exata:** os mesmos movimentos da busca local, mas quem escolhe os pedidos
+  de cada vizinho é o HiGHS. Testa os 60 corredores de fora com mais oferta e aceita a
+  primeira melhoria. Em x/0010 chegou a 964,6, o melhor do desafio. Foi a etapa que
+  mais ajudou: de 22 para 43 instâncias no melhor valor.
+- **19 HiGHS aponta os corredores:** alguns bons corredores têm pouca oferta e ficavam
+  fora da busca. Numa versão rápida do problema, em que vale visitar "meio corredor"
+  (é a *relaxação linear*, se perguntarem), o HiGHS dá uma nota a cada corredor. Os 20
+  de maior nota e os atuais vão para o problema de verdade, com um corredor a menos,
+  igual ou a mais. Em x/0008, um dos nossos 10 corredores era só o 236º na nota; o
+  HiGHS achou 9 corredores com razão 438,2, o melhor do desafio.
+- **20 Dinkelbach:** com a razão atual, pergunta ao HiGHS se existe onda que colete mais
+  por corredor. Se existe, ela vira a referência e a pergunta se repete; quando a
+  resposta é "não", está provado que a solução é ótima. Em a/0009: 4,18 → 4,29 → 4,42
+  e a prova. Provou o ótimo em 18 instâncias. Nas instâncias grandes o problema inteiro
+  é pesado demais, e por isso as etapas anteriores usam o HiGHS em pedaços.
 
 **Parte 3: resultados (4 min)**
 
-- **20 Como comparamos:** a referência é o melhor valor que todas as equipes da
-  competição oficial obtiveram em cada instância. % = nosso valor ÷ referência.
-- **21 Resultados:** 50/50 viáveis, 98,8% da referência em média, 18 iguais. Por
-  dataset: A 98,7%, B 99,3%, X 98,4%. A gulosa sozinha dava 91,9%.
-- **22 Cada instância:** cinza = gulosa, verde = GRASP, ★ = igual à referência.
+- **21 Resultados:** a referência é o melhor valor de todas as equipes do desafio
+  oficial; % = nosso valor ÷ referência. 50/50 viáveis, 99,84% em média, 45 de 50
+  iguais ou acima, 151 s em média por instância (máximo 401 s). Por dataset:
+  A 99,76%, B 99,93%, X 99,85%.
+- **22 Evolução:** gulosa 91,9% → GRASP 98,8% → + Dinkelbach 99,1% → + busca exata
+  99,8% → + k fixo 99,84%. As estrelas mostram quantas instâncias estão no melhor valor
+  do desafio: de 8 para 45.
+- **23 Cada instância:** verde claro = GRASP, verde = final, ★ = igual ou acima da
+  referência. Só 5 ficaram abaixo: a/0010, a/0011, b/0006, x/0001 e x/0006, entre
+  0,2% e 2,9% da referência.
+- **24 Conclusão:** destaque para b/0013, com 757,11, acima do melhor do desafio (757,00).
+  A lição: o gargalo era escolher os pedidos; usar o solver nos pedaços certos fez a
+  diferença.
 
 ## Perguntas prováveis
 
-**A solução de vocês é ótima?** Não há garantia: GRASP é uma heurística. Em 18 das 50
-instâncias empatamos com a referência; no pior caso ficamos a 6,4% (a/0011).
+**A solução de vocês é ótima?** Em 18 instâncias o HiGHS provou que sim. Em 45 das 50
+estamos iguais ou acima do melhor valor do desafio; nas outras 5 ficamos entre 0,2% e
+2,9% abaixo (o pior caso é a/0010, com 97,1%).
 
-**Por que não um método exato?** Testamos um protótipo (Dinkelbach + HiGHS): resolve as
-instâncias pequenas na hora, mas na a/0005 ficou em 149,75 após 4 min, enquanto o
-GRASP fez 176,75 em 30 s. O GRASP deu o melhor resultado com um método explicável.
+**Por que não resolver tudo direto no HiGHS?** Nas instâncias grandes, o problema inteiro
+não termina no tempo: só a primeira etapa do HiGHS leva cerca de 9 s, e em 60 s ele não
+encontra nada melhor que o GRASP. Com os corredores fixos, ou com poucos corredores
+candidatos, o problema fica pequeno e ele resolve em segundos. Por isso usamos o HiGHS
+em pedaços, depois do GRASP.
+
+**Os 10 minutos foram respeitados?** Sim: o solver completo roda em até 550 s por
+instância (média de 151 s na rodada final).
 
 **A gulosa olha só o total de unidades do corredor?** Não. A oferta útil serve só para
 ordenar os corredores. Para um pedido entrar, cada item dele é conferido contra o
@@ -101,8 +147,9 @@ cair até 30% antes de ordenar. α = 0 é a gulosa original.
 **Como vocês garantem que a solução é válida?** O `gerar_solucoes.py` roda o
 `checker.py` oficial em cada solução e só grava o arquivo se ela for viável.
 
-**Por que o resultado pode mudar se rodar de novo?** A parada depende do tempo
-(paciência de 10 s): uma máquina mais rápida faz mais repetições no mesmo tempo.
+**Por que o resultado pode mudar se rodar de novo?** A parada do GRASP depende do tempo
+(paciência de 10 s): uma máquina mais rápida faz mais repetições no mesmo tempo. Por
+isso o gerador só troca uma solução publicada por outra melhor.
 
 **Existe alguma brecha no checker?** Sim: ele aceita índices negativos (em Python,
 `lista[-5]` é `lista[0]`), o que conta um pedido duas vezes. Não usamos: viola o

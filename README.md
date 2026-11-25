@@ -36,23 +36,28 @@ sbpo2025-wave-picking/
 ├── src/wave_picking/           # código do grupo
 │   ├── instancia.py            # leitura das instâncias
 │   ├── solucao.py              # representação e leitura/escrita de soluções
-│   ├── avaliacao.py            # viabilidade, objetivo e resumo das métricas
+│   ├── avaliacao.py            # verificação de viabilidade, objetivo e resumo das métricas
 │   ├── preprocessamento.py     # descarta pedidos impossíveis e corredores inúteis
 │   ├── refinamento.py          # remove corredores redundantes, completa a onda
 │   ├── busca_local.py          # retira/acrescenta/troca corredores enquanto melhora
-│   ├── visualizacao.py         # preparação pura dos dados das figuras
+│   ├── pli.py                  # modelo de PLI do subproblema do Dinkelbach (HiGHS)
+│   ├── empacotamento.py        # escolha ótima dos pedidos para corredores fixos (PLI)
+│   ├── visualizacao.py         # monta figuras e o diagrama da onda a/0020
 │   └── solvers/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
 │       ├── grasp.py            # gulosa aleatorizada repetida + busca local
-│       └── refino.py           # remove corredores e pedidos redundantes
+│       ├── refino.py           # remove corredores e pedidos, com porteiro de entrega
+│       ├── busca_exata.py      # busca local nos corredores com pedidos escolhidos por PLI
+│       ├── k_fixo.py           # PLI com k corredores fixos, guiado pela relaxação linear
+│       └── dinkelbach.py       # Dinkelbach com PLI, partindo do GRASP
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
 │   ├── gerar_solucoes.py       # resolve as instâncias e valida no checker oficial
-│   ├── gerar_graficos.py       # gera as figuras da apresentação (grupo viz)
+│   ├── gerar_graficos.py       # gera as figuras e o diagrama da apresentação
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
 ├── resultados/                 # saídas temporárias (ignoradas pelo git)
-└── apresentacao/               # material da apresentação (mínimo 10 min)
+└── apresentacao/               # slides (index.html) e roteiro da apresentação
 ```
 
 ## Como usar
@@ -62,17 +67,19 @@ Pré-requisitos: Python ≥ 3.11 e [uv](https://docs.astral.sh/uv/).
 ```sh
 uv sync                                  # cria o ambiente e instala dependências
 
-# gerar as soluções entregues com o refino e registrar o log determinístico
-uv run scripts/gerar_solucoes.py --solver refino --log-csv resultados/log_publicacao.csv
+# refino com porteiro de entrega (padrão) e log estruturado
+uv run scripts/gerar_solucoes.py --log-csv resultados/log_publicacao.csv
 
-# gerar com o GRASP (8 instâncias em paralelo) ou só com a construtiva
+# gerar as soluções com o GRASP (8 instâncias em paralelo)
 uv run scripts/gerar_solucoes.py --solver grasp --processos 8
-uv run scripts/gerar_solucoes.py --solver grasp --paciencia 30 --processos 8
-uv run scripts/gerar_solucoes.py --solver gulosa               # diagnóstico (< 1 s)
+uv run scripts/gerar_solucoes.py --solver grasp --paciencia 30 --processos 8  # insiste mais
+uv run scripts/gerar_solucoes.py --solver gulosa                             # diagnóstico (< 1 s)
 
-# gerar as cinco figuras (matplotlib fica apenas no grupo opcional viz)
-uv sync --group viz
-uv run scripts/gerar_graficos.py
+# solver completo: GRASP (até 100 s), busca local exata (até 200 s), PLI com k fixo
+# (até 150 s) e Dinkelbach (até 100 s), dentro dos 600 s do desafio; só troca
+# soluções publicadas por outras melhores (cada processo usa até ~1,2 GB de RAM)
+uv run scripts/gerar_solucoes.py --solver completo --tempo 100 --tempo-busca 200 \
+    --tempo-k-fixo 150 --tempo-pli 100 --apenas-melhorias --processos 3
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -81,7 +88,16 @@ uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.
 uv run scripts/avaliar.py                       # datasets a, b e x
 uv run scripts/avaliar.py --datasets b x        # só os da fase final
 uv run scripts/avaliar.py --checker-oficial     # confere também com o checker oficial
+
+# figuras da apresentação (artefatos ficam em apresentacao/figuras/, ignorada pelo git)
+uv sync --group viz
+uv run scripts/gerar_graficos.py
+uv sync                                        # volta ao ambiente padrão, sem matplotlib
 ```
+
+O gerador usa o tempo apenas como teto: a execução é determinística e o tempo informado
+no relatório e no CSV é só diagnóstico. Para `--solver gulosa`, `--saida` não pode ser
+`solucoes/` nem estar dentro dela, para não sobrescrever a entrega oficial.
 
 Verificações de qualidade (instaladas pelo `uv sync` no grupo `dev`):
 
@@ -93,8 +109,8 @@ uv run pytest            # testes automatizados
 ```
 
 O `avaliar.py` imprime, por instância, o objetivo obtido, o melhor conhecido e o gap,
-e salva a tabela em `resultados/comparacao.csv`. O `resumir_metricas` resume as duas
-razões oficiais (média por instância e razão das somas) e a perda absoluta entre elas.
+e salva a tabela em `resultados/comparacao.csv`. Ele também imprime a **razão média
+obj/melhor** e a **razão das somas**, além de resumir as duas no módulo de avaliação.
 Instâncias sem solução ou inviáveis contam como 0 na razão média (mesma regra da
 avaliação do trabalho).
 
@@ -114,33 +130,46 @@ O GRASP começa pela gulosa original e só aceita melhorias, então nunca fica p
 Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
 `--tempo` (padrão 570 s) é só um teto abaixo dos 10 minutos do desafio.
 
-3. **Refino por remoção** (`solvers/refino.py`): enumera a remoção de um corredor
-   seguida da remoção de um pedido, reavalia cada candidata com o verificador do
-   grupo e para após 32 avaliações sem melhoria. É determinístico e fácil de explicar
-   na banca: troca menos unidades por um corredor a menos.
-4. **Porteiro de entrega** (`scripts/gerar_solucoes.py`): valida cada candidata no
-   `checker.py` antes de gravar, mantém a solução anterior quando não há melhoria
-   além da tolerância e usa a gulosa como fallback se o refino for rejeitado.
+3. **Dinkelbach com PLI** (`solvers/dinkelbach.py` e `pli.py`): o objetivo
+   unidades/corredores é uma razão. Com `λ` igual à razão da melhor solução, o HiGHS
+   resolve o PLI `max unidades − λ · corredores` sujeito às restrições (2)–(4).
+   Valor positivo significa uma solução de razão maior que `λ`, que vira a nova
+   referência; valor zero prova que `λ` é ótimo. O modelo usa a oferta de cada item
+   limitada à demanda total e, nas instâncias menores, restrições de cobertura
+   (um pedido só entra se cada item seu estiver em algum corredor visitado), que
+   apertam a relaxação linear. Cada iteração tem até `--tempo-iteracao` segundos
+   (padrão 60); se uma iteração não melhora, a seguinte recebe todo o tempo que resta.
+   O método parte da solução do GRASP e nunca devolve algo pior que ela.
+4. **Busca local exata** (`solvers/busca_exata.py` e `empacotamento.py`): com os
+   corredores fixos, o PLI que escolhe os pedidos é pequeno e resolvido em frações de
+   segundo, e encontra ondas maiores que a escolha gulosa. A busca tenta retirar,
+   trocar e acrescentar um corredor (entre os 60 de maior oferta útil), escolhendo os
+   pedidos de cada vizinho por esse PLI, e aceita o primeiro vizinho de razão maior.
+   Nas instâncias b e x, onde o PLI completo do Dinkelbach é grande demais, foi esse
+   passo que levou a maioria das soluções ao melhor valor conhecido.
 
-As soluções publicadas usam o refino e passam 50/50 no `checker.py`: razão média
-`0,9369` e razão das somas `0,9632`, contra `0,9194` e `0,9613` da gulosa.
+5. **PLI com número fixo de corredores** (`solvers/k_fixo.py`): com `k` corredores
+   fixos, maximizar a razão é maximizar unidades. A relaxação linear desse PLI com
+   todos os corredores indica os promissores (maior `y` fracionário); o PLI inteiro
+   restrito aos 20 primeiros e aos atuais testa `k − 1`, `k` e `k + 1`. Resolve casos
+   em que os bons corredores têm pouca oferta útil e ficam fora da busca local
+   (em x/0008, levou de 0,962 ao melhor valor conhecido).
 
-## Figuras e apresentação
+O solver `completo` encadeia GRASP → busca local exata → PLI com k fixo → Dinkelbach:
+cada etapa parte da solução da anterior e só a substitui por uma melhor.
 
-`scripts/gerar_graficos.py` grava cinco figuras em `resultados/graficos/`, cada uma
-em PNG e SVG:
+6. **Refino por remoção** (`solvers/refino.py`, padrão do gerador): repete o
+   **refinamento** da onda, retirando corredores e pedidos que só atrapalham a razão;
+   a cada passo usa a **busca local** para tentar recuperar unidades com outro corredor.
+   A execução para em `MAX_AVALIACOES` candidatas, mas os melhores passos já ficam
+   guardados, então o limite é diagnóstico e não perde a melhor solução encontrada.
 
-- `diagrama_a0020`: onda da gulosa, do refino e do ótimo didático de `a/0020`.
-- `evolucao_instancias`: objetivo por instância, antes e depois do refino.
-- `ganhos_dataset`: ganho absoluto do refino em cada dataset.
-- `metricas_dataset`: razão média e razão das somas por dataset.
-- `perdas_absolutas`: distância entre as duas razões oficiais.
-
-Roteiro da apresentação (mínimo 10 min):
-
-- **0–5 min:** entendimento do problema, objetivo e restrições da onda.
-- **5–20 min:** abordagem (gulosa, GRASP, refino, porteiro) e resultados, incluindo
-  o diagrama de `a/0020`, as cinco figuras e a comparação com os valores de referência.
+O gerador é um **porteiro de entrega**: só publica uma candidata aprovada pelo
+`oficial/checker.py`, e somente se ela melhorar a razão da solução já publicada
+(tolerância de `1e-9`). Candidatas inviáveis são descartadas sem tocar no arquivo
+anterior; se nem o refino nem a gulosa passarem, a instância é relatada como erro e
+o lote continua. O arquivo final é gravado por substituição atômica, e `--log-csv`
+registra objetivo, avaliações, tempo e decisão de cada instância.
 
 ## Formatos
 
@@ -162,9 +191,34 @@ n_corredores
 <índice de corredor>          # n_corredores linhas
 ```
 
+## Figuras e apresentação
+
+Os slides (`apresentacao/index.html`) e o roteiro (`apresentacao/roteiro.md`) cobrem
+a introdução ao problema, as estratégias, a comparação de resultados e uma conclusão,
+com pelo menos 10 minutos de apresentação e 5 minutos dedicados só ao problema.
+
+As figuras são geradas por `scripts/gerar_graficos.py` a partir de `resultados/` e
+`solucoes/`, sem depender de `matplotlib` nos testes:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `apresentacao/figuras/metricas_dataset.png` | as duas métricas por dataset, antes e depois |
+| `apresentacao/figuras/evolucao_instancias.png` | razão de cada instância antes e depois |
+| `apresentacao/figuras/ganhos_dataset.png` | ganho médio e contagem de melhorias por dataset |
+| `apresentacao/figuras/perdas_absolutas.png` | maiores perdas absolutas restantes |
+| `apresentacao/figuras/diagrama_a0020.png` | gulosa, refino e ótimo no exemplo a/0020 |
+
+Como são artefatos derivados, `apresentacao/figuras/` e `resultados/` ficam fora do
+repositório; basta rodar os comandos acima para reproduzi-los.
+
 ## Avaliação do trabalho
 
 - **Qualidade da solução (competitiva):** `nota = 10 × desempenho_do_grupo / melhor_desempenho_da_turma`;
   solução inviável no `checker.py` vale zero na instância.
-- **Apresentação (mínimo 10 min):** 0–5 min de entendimento do problema; 5–20 min de
-  abordagem e resultados comparados com os valores de referência.
+- **Resultado das soluções entregues:** 50/50 viáveis no checker oficial, razão média
+  `0,9984` e razão das somas `0,9998` (a soma das razões por dataset também é
+  computada pelo avaliador).
+- **Apresentação (10 a 20 min por grupo):** pelo menos 5 min dedicados só à descrição do
+  problema; o restante para a abordagem e os resultados comparados com os valores de
+  referência. Sem necessidade de formalismos: slides visuais (figuras e gráficos) e
+  explicações em alto nível, com coerência e qualidade técnica.

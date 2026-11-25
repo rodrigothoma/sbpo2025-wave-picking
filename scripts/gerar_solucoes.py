@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import multiprocessing
 import subprocess
 import sys
 import time
@@ -23,12 +24,23 @@ from wave_picking import (
     ler_instancia,
     ler_solucao,
 )
-from wave_picking.solvers import Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers import (
+    BuscaLocalExata,
+    Dinkelbach,
+    Grasp,
+    GulosaPorCorredores,
+    PliComKFixo,
+    Solver,
+)
+from wave_picking.solvers.busca_exata import TEMPO_LIMITE_PADRAO as TEMPO_BUSCA_PADRAO
+from wave_picking.solvers.dinkelbach import TEMPO_LIMITE_PADRAO as TEMPO_PLI_PADRAO
+from wave_picking.solvers.dinkelbach import TEMPO_POR_ITERACAO_PADRAO
 from wave_picking.solvers.grasp import PACIENCIA_PADRAO, TEMPO_LIMITE_PADRAO
+from wave_picking.solvers.k_fixo import TEMPO_LIMITE_PADRAO as TEMPO_K_FIXO_PADRAO
 from wave_picking.solvers.refino import SolverRefinoPorRemocao
 
 RAIZ = Path(__file__).resolve().parent.parent
-SOLVERS = ("grasp", "gulosa", "refino")
+SOLVERS = ("grasp", "gulosa", "refino", "dinkelbach", "completo")
 LOG_COLUNAS = [
     "dataset",
     "instancia",
@@ -51,12 +63,12 @@ class RegistroGeracao:
         dataset: Nome do dataset.
         instancia: Nome do arquivo da instância.
         objetivo: Objetivo da solução publicada, quando há uma.
-        objetivo_gulosa: Objetivo da solução da gulosa, ausente no modo GRASP.
+        objetivo_gulosa: Objetivo da solução da gulosa, ausente nos outros modos.
         objetivo_refino: Objetivo da solução do refino, ausente nos outros modos.
         avaliacoes: Candidatas avaliadas pelo refino.
         tempo_s: Tempo gasto no processamento, apenas informativo.
         atingiu_limite: Se o refino atingiu ``MAX_AVALIACOES``.
-        decisao: ``gravou``, ``manteve``, ``fallback``, ``diagnostico`` ou ``erro``.
+        decisao: ``gravou``, ``manteve``, ``fallback`` ou ``erro``.
         motivo: Descrição do erro, se houver.
     """
 
@@ -95,12 +107,14 @@ class _ContextoGeracao:
         saida: Diretório onde as soluções são publicadas.
         modo: Nome do solver escolhido.
         processos: Quantidade de instâncias resolvidas ao mesmo tempo.
+        apenas_melhorias: Se só substitui soluções publicadas por outras melhores.
         registros: Log acumulado de todas as instâncias processadas.
     """
 
     saida: Path
     modo: str
     processos: int
+    apenas_melhorias: bool
     registros: list[RegistroGeracao]
 
 
@@ -173,53 +187,49 @@ def _objetivo_anterior(instancia: Instancia, destino: Path) -> float | None:
     return avaliacao.objetivo if avaliacao.viavel else None
 
 
-def _gerar_com_solver(
-    solver: Solver, arquivo_instancia: Path, destino: Path
-) -> tuple[Solucao, float]:
-    """Gera, valida e publica a solução de um solver simples."""
-    _validar_destino(destino)
+def _publicar_se_aprovada(
+    instancia: Instancia,
+    arquivo_instancia: Path,
+    solucao: Solucao,
+    destino: Path,
+    anterior: float | None,
+) -> tuple[float, bool]:
+    """Valida a candidata e publica quando ela melhora a solução anterior."""
+    objetivo = _validar_e_calcular(instancia, arquivo_instancia, solucao, destino)
+    if objetivo is None:
+        raise ValueError("checker oficial não aprovou a candidata")
+    if anterior is not None and objetivo <= anterior + TOLERANCIA_OBJETIVO:
+        return objetivo, False
+    _publicar(solucao, destino)
+    return objetivo, True
+
+
+def _processar_generico(
+    solver: Solver,
+    arquivo_instancia: Path,
+    destino: Path,
+    contexto: _ContextoGeracao,
+    inicio: float,
+) -> RegistroGeracao:
+    """Processa uma instância com qualquer solver exceto o refino."""
     instancia = ler_instancia(arquivo_instancia)
     solucao = solver.resolver(instancia)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".candidata-", dir=destino.parent) as temporario:
-        candidata = Path(temporario) / destino.name
-        escrever_solucao(solucao, candidata)
-        objetivo = _validar_candidata(arquivo_instancia, candidata, instancia, solucao)
-        candidata.replace(destino)
-    return solucao, objetivo
-
-
-def _processar_gulosa(
-    arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
-) -> RegistroGeracao:
-    """Processa uma instância no modo diagnóstico da gulosa."""
-    _, objetivo = _gerar_com_solver(GulosaPorCorredores(), arquivo_instancia, destino)
-    return RegistroGeracao(
-        dataset=dataset,
-        instancia=arquivo_instancia.name,
-        objetivo=objetivo,
-        objetivo_gulosa=objetivo,
-        tempo_s=time.perf_counter() - inicio,
-        decisao="diagnostico",
+    anterior = _objetivo_anterior(instancia, destino) if contexto.apenas_melhorias else None
+    objetivo, publicada = _publicar_se_aprovada(
+        instancia, arquivo_instancia, solucao, destino, anterior
     )
-
-
-def _processar_grasp(
-    solver: Solver, arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
-) -> RegistroGeracao:
-    """Processa uma instância com o GRASP e publica a solução aprovada."""
-    _, objetivo = _gerar_com_solver(solver, arquivo_instancia, destino)
     return RegistroGeracao(
-        dataset=dataset,
+        dataset=arquivo_instancia.parent.name,
         instancia=arquivo_instancia.name,
         objetivo=objetivo,
+        objetivo_gulosa=objetivo if contexto.modo == "gulosa" else None,
         tempo_s=time.perf_counter() - inicio,
-        decisao="gravou",
+        decisao="gravou" if publicada else "manteve",
     )
 
 
 def _processar_refino(
-    arquivo_instancia: Path, destino: Path, dataset: str, inicio: float
+    arquivo_instancia: Path, destino: Path, contexto: _ContextoGeracao, inicio: float
 ) -> RegistroGeracao:
     """Processa uma instância com o refino e o porteiro de entrega."""
     instancia = ler_instancia(arquivo_instancia)
@@ -247,7 +257,7 @@ def _processar_refino(
         decisao = "gravou" if origem == "refino" else "fallback"
 
     return RegistroGeracao(
-        dataset=dataset,
+        dataset=arquivo_instancia.parent.name,
         instancia=arquivo_instancia.name,
         objetivo=objetivo,
         objetivo_gulosa=objetivo_gulosa,
@@ -260,16 +270,13 @@ def _processar_refino(
 
 
 def _processar_instancia(
-    solver: Solver, arquivo_instancia: Path, destino: Path, modo: str
+    solver: Solver, arquivo_instancia: Path, destino: Path, contexto: _ContextoGeracao
 ) -> RegistroGeracao:
     """Gera, valida e publica a solução de uma instância."""
     inicio = time.perf_counter()
-    dataset = arquivo_instancia.parent.name
-    if modo == "gulosa":
-        return _processar_gulosa(arquivo_instancia, destino, dataset, inicio)
-    if modo == "refino":
-        return _processar_refino(arquivo_instancia, destino, dataset, inicio)
-    return _processar_grasp(solver, arquivo_instancia, destino, dataset, inicio)
+    if contexto.modo == "refino":
+        return _processar_refino(arquivo_instancia, destino, contexto, inicio)
+    return _processar_generico(solver, arquivo_instancia, destino, contexto, inicio)
 
 
 def _formatar_registro(registro: RegistroGeracao) -> str:
@@ -287,12 +294,12 @@ def _formatar_registro(registro: RegistroGeracao) -> str:
 
 
 def _tentar_gerar(
-    solver: Solver, arquivo_instancia: Path, destino: Path, modo: str
+    solver: Solver, arquivo_instancia: Path, destino: Path, contexto: _ContextoGeracao
 ) -> tuple[bool, RegistroGeracao]:
     """Gera uma solução e descreve o resultado sem interromper o lote em caso de erro."""
     dataset = arquivo_instancia.parent.name
     try:
-        registro = _processar_instancia(solver, arquivo_instancia, destino, modo)
+        registro = _processar_instancia(solver, arquivo_instancia, destino, contexto)
     except Exception as erro:
         motivo = f"{type(erro).__name__}: {erro}"
         return False, RegistroGeracao(dataset, arquivo_instancia.name, motivo=motivo)
@@ -311,7 +318,7 @@ def _gerar_dataset(solver: Solver, dataset: str, contexto: _ContextoGeracao) -> 
 
     destinos = [contexto.saida / dataset / arquivo.name for arquivo in instancias]
     aprovadas = 0
-    resultados = _executar(solver, instancias, destinos, contexto.modo, contexto.processos)
+    resultados = _executar(solver, instancias, destinos, contexto)
     for aprovada, registro in resultados:
         print(
             _formatar_registro(registro),
@@ -328,20 +335,23 @@ def _executar(
     solver: Solver,
     instancias: list[Path],
     destinos: list[Path],
-    modo: str,
-    processos: int,
+    contexto: _ContextoGeracao,
 ) -> Iterator[tuple[bool, RegistroGeracao]]:
     """Resolve as instâncias, em paralelo quando há mais de um processo.
 
     Cada instância roda em um único processo; o paralelismo apenas resolve várias
     instâncias ao mesmo tempo. Os resultados são produzidos na ordem das instâncias.
     """
-    if processos == 1:
+    if contexto.processos == 1:
         for arquivo, destino in zip(instancias, destinos, strict=True):
-            yield _tentar_gerar(solver, arquivo, destino, modo)
+            yield _tentar_gerar(solver, arquivo, destino, contexto)
         return
-    with ProcessPoolExecutor(max_workers=processos) as executor:
-        yield from executor.map(_tentar_gerar, repeat(solver), instancias, destinos, repeat(modo))
+    # "spawn" cria processos limpos: com "fork", as threads do HiGHS no pai podem travar os filhos.
+    gerenciador = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=contexto.processos, mp_context=gerenciador) as executor:
+        yield from executor.map(
+            _tentar_gerar, repeat(solver), instancias, destinos, repeat(contexto)
+        )
 
 
 def salvar_log(registros: list[RegistroGeracao], arquivo: Path) -> None:
@@ -366,9 +376,16 @@ def _criar_solver(argumentos: argparse.Namespace) -> Solver:
         return GulosaPorCorredores()
     if argumentos.solver == "refino":
         return SolverRefinoPorRemocao()
-    return Grasp(
+    grasp = Grasp(
         tempo_limite=argumentos.tempo, paciencia=argumentos.paciencia, semente=argumentos.semente
     )
+    if argumentos.solver == "dinkelbach":
+        return Dinkelbach(grasp, argumentos.tempo_pli, argumentos.tempo_iteracao)
+    if argumentos.solver == "completo":
+        busca = BuscaLocalExata(grasp, argumentos.tempo_busca)
+        k_fixo = PliComKFixo(busca, argumentos.tempo_k_fixo)
+        return Dinkelbach(k_fixo, argumentos.tempo_pli, argumentos.tempo_iteracao)
+    return grasp
 
 
 def _criar_parser() -> argparse.ArgumentParser:
@@ -392,7 +409,36 @@ def _criar_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--semente", type=int, default=0, help="semente do GRASP")
     parser.add_argument(
+        "--tempo-busca",
+        type=float,
+        default=TEMPO_BUSCA_PADRAO,
+        help="segundos da busca local exata no solver completo, depois do GRASP",
+    )
+    parser.add_argument(
+        "--tempo-k-fixo",
+        type=float,
+        default=TEMPO_K_FIXO_PADRAO,
+        help="segundos do PLI com número fixo de corredores no solver completo",
+    )
+    parser.add_argument(
+        "--tempo-pli",
+        type=float,
+        default=TEMPO_PLI_PADRAO,
+        help="segundos do Dinkelbach por instância, depois do GRASP inicial",
+    )
+    parser.add_argument(
+        "--tempo-iteracao",
+        type=float,
+        default=TEMPO_POR_ITERACAO_PADRAO,
+        help="segundos máximos de cada PLI do Dinkelbach",
+    )
+    parser.add_argument(
         "--processos", type=int, default=1, help="instâncias resolvidas ao mesmo tempo"
+    )
+    parser.add_argument(
+        "--apenas-melhorias",
+        action="store_true",
+        help="só substitui uma solução já publicada por outra de objetivo maior",
     )
     return parser
 
@@ -420,6 +466,7 @@ def main() -> int:
         saida=argumentos.saida,
         modo=argumentos.solver,
         processos=argumentos.processos,
+        apenas_melhorias=argumentos.apenas_melhorias,
         registros=[],
     )
     resultados = [_gerar_dataset(solver, dataset, contexto) for dataset in argumentos.datasets]
