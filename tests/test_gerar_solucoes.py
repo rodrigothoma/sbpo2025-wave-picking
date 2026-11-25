@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from wave_picking import avaliar, ler_instancia, ler_solucao
+from wave_picking import Solucao, avaliar, escrever_solucao, ler_instancia, ler_solucao
 from wave_picking.solvers import GulosaPorCorredores
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -74,6 +74,50 @@ def test_publica_solucao_do_dinkelbach(
 
     solucao = ler_solucao(saida / "b" / arquivo.name)
     assert avaliar(ler_instancia(arquivo), solucao).objetivo == 5
+
+
+def _gerar_com_apenas_melhorias(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    publicada: Solucao,
+) -> Solucao:
+    """Publica ``publicada``, roda a gulosa com ``--apenas-melhorias`` e lê o resultado."""
+    arquivo = tmp_path / "datasets" / "b" / "instance_0001.txt"
+    arquivo.write_bytes(arquivo_exemplo.read_bytes())
+    destino = tmp_path / "saida" / "b" / arquivo.name
+    escrever_solucao(publicada, destino)
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--apenas-melhorias"])
+    assert executar_gerador() == 0
+    return ler_solucao(destino)
+
+
+def test_apenas_melhorias_mantem_publicada_melhor(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A gulosa (razão 10/3) não substitui a solução ótima publicada (razão 5)."""
+    otima = Solucao([0, 1, 2, 4], [1, 3])
+    resultado = _gerar_com_apenas_melhorias(
+        executar_gerador, arquivo_exemplo, tmp_path, monkeypatch, otima
+    )
+    assert resultado == otima
+
+
+def test_apenas_melhorias_substitui_publicada_pior(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A gulosa (razão 10/3) substitui uma solução publicada pior (razão 2,5)."""
+    resultado = _gerar_com_apenas_melhorias(
+        executar_gerador, arquivo_exemplo, tmp_path, monkeypatch, Solucao([0, 4], [0, 1])
+    )
+    assert resultado == GulosaPorCorredores().resolver(ler_instancia(arquivo_exemplo))
 
 
 def test_preserva_arquivo_apos_rejeicao_do_checker(

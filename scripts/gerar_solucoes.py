@@ -13,8 +13,15 @@ from itertools import repeat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from avaliar import DATASETS_PADRAO, executar_checker_oficial
-from wave_picking import Instancia, Solucao, avaliar, escrever_solucao, ler_instancia
+from avaliar import DATASETS_PADRAO, TOLERANCIA_OBJETIVO, executar_checker_oficial
+from wave_picking import (
+    Instancia,
+    Solucao,
+    avaliar,
+    escrever_solucao,
+    ler_instancia,
+    ler_solucao,
+)
 from wave_picking.solvers import Dinkelbach, Grasp, GulosaPorCorredores, Solver
 from wave_picking.solvers.dinkelbach import TEMPO_LIMITE_PADRAO as TEMPO_PLI_PADRAO
 from wave_picking.solvers.dinkelbach import TEMPO_POR_ITERACAO_PADRAO
@@ -41,8 +48,29 @@ def _validar_candidata(
     return resultado.objetivo if resultado.objetivo is not None else float("nan")
 
 
-def _gerar_solucao(solver: Solver, arquivo_instancia: Path, destino: Path) -> float:
-    """Valida a candidata temporária antes de substituir o destino e devolve o objetivo."""
+def _objetivo_atual(instancia: Instancia, destino: Path) -> float | None:
+    """Objetivo da solução já publicada, ou ``None`` se ela não existe ou é inviável."""
+    try:
+        avaliacao = avaliar(instancia, ler_solucao(destino))
+    except (OSError, ValueError, IndexError):
+        return None
+    return avaliacao.objetivo if avaliacao.viavel else None
+
+
+def _gerar_solucao(
+    solver: Solver, arquivo_instancia: Path, destino: Path, apenas_melhorias: bool
+) -> tuple[float, float | None]:
+    """Valida a candidata temporária antes de substituir o destino.
+
+    Args:
+        solver: Solver usado na instância.
+        arquivo_instancia: Arquivo da instância.
+        destino: Arquivo da solução publicada.
+        apenas_melhorias: Se a solução publicada só é trocada por uma de objetivo maior.
+
+    Returns:
+        O objetivo da candidata e, se ela não substituiu o destino, o objetivo mantido.
+    """
     raiz_datasets = (RAIZ / "datasets").resolve()
     if destino.resolve().is_relative_to(raiz_datasets) or destino.parent.resolve().is_relative_to(
         raiz_datasets
@@ -51,17 +79,22 @@ def _gerar_solucao(solver: Solver, arquivo_instancia: Path, destino: Path) -> fl
 
     instancia = ler_instancia(arquivo_instancia)
     solucao = solver.resolver(instancia)
+    atual = _objetivo_atual(instancia, destino) if apenas_melhorias else None
     destino.parent.mkdir(parents=True, exist_ok=True)
     # O temporário fica no mesmo volume para que a substituição seja atômica.
     with TemporaryDirectory(prefix=".candidata-", dir=destino.parent) as temporario:
         candidata = Path(temporario) / destino.name
         escrever_solucao(solucao, candidata)
         objetivo = _validar_candidata(arquivo_instancia, candidata, instancia, solucao)
+        if atual is not None and objetivo <= atual + TOLERANCIA_OBJETIVO:
+            return objetivo, atual
         candidata.replace(destino)
-    return objetivo
+    return objetivo, None
 
 
-def _tentar_gerar(solver: Solver, arquivo_instancia: Path, destino: Path) -> tuple[bool, str]:
+def _tentar_gerar(
+    solver: Solver, arquivo_instancia: Path, destino: Path, apenas_melhorias: bool
+) -> tuple[bool, str]:
     """Gera uma solução e descreve o resultado sem interromper o lote em caso de erro.
 
     Returns:
@@ -70,13 +103,18 @@ def _tentar_gerar(solver: Solver, arquivo_instancia: Path, destino: Path) -> tup
     nome = f"{arquivo_instancia.parent.name}/{arquivo_instancia.name}"
     inicio = time.perf_counter()
     try:
-        objetivo = _gerar_solucao(solver, arquivo_instancia, destino)
+        objetivo, mantido = _gerar_solucao(solver, arquivo_instancia, destino, apenas_melhorias)
     except Exception as erro:
         return False, f"{nome}: {type(erro).__name__}: {erro}"
-    return True, f"{nome}: objetivo {objetivo:.4f} em {time.perf_counter() - inicio:.1f} s"
+    relatorio = f"{nome}: objetivo {objetivo:.4f} em {time.perf_counter() - inicio:.1f} s"
+    if mantido is not None:
+        relatorio += f" (mantida a solução publicada, objetivo {mantido:.4f})"
+    return True, relatorio
 
 
-def _gerar_dataset(solver: Solver, dataset: str, saida: Path, processos: int) -> bool:
+def _gerar_dataset(
+    solver: Solver, dataset: str, saida: Path, processos: int, apenas_melhorias: bool
+) -> bool:
     """Processa todas as instâncias do dataset e informa se todas passaram."""
     diretorio = RAIZ / "datasets" / dataset
     instancias = sorted(
@@ -88,7 +126,7 @@ def _gerar_dataset(solver: Solver, dataset: str, saida: Path, processos: int) ->
 
     destinos = [saida / dataset / arquivo.name for arquivo in instancias]
     aprovadas = 0
-    for aprovada, relatorio in _executar(solver, instancias, destinos, processos):
+    for aprovada, relatorio in _executar(solver, instancias, destinos, processos, apenas_melhorias):
         print(relatorio, file=sys.stdout if aprovada else sys.stderr, flush=True)
         aprovadas += aprovada
     print(f"{dataset}: {aprovadas}/{len(instancias)} soluções aprovadas pelo checker oficial")
@@ -96,7 +134,11 @@ def _gerar_dataset(solver: Solver, dataset: str, saida: Path, processos: int) ->
 
 
 def _executar(
-    solver: Solver, instancias: list[Path], destinos: list[Path], processos: int
+    solver: Solver,
+    instancias: list[Path],
+    destinos: list[Path],
+    processos: int,
+    apenas_melhorias: bool,
 ) -> Iterator[tuple[bool, str]]:
     """Resolve as instâncias, em paralelo quando há mais de um processo.
 
@@ -106,13 +148,15 @@ def _executar(
     """
     if processos == 1:
         for arquivo, destino in zip(instancias, destinos, strict=True):
-            yield _tentar_gerar(solver, arquivo, destino)
+            yield _tentar_gerar(solver, arquivo, destino, apenas_melhorias)
         return
     # "spawn" cria processos limpos: com "fork", as threads do HiGHS no processo pai
     # podem deixar os filhos travados.
     contexto = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=processos, mp_context=contexto) as executor:
-        yield from executor.map(_tentar_gerar, repeat(solver), instancias, destinos)
+        yield from executor.map(
+            _tentar_gerar, repeat(solver), instancias, destinos, repeat(apenas_melhorias)
+        )
 
 
 def _criar_solver(argumentos: argparse.Namespace) -> Solver:
@@ -165,12 +209,19 @@ def main() -> int:
     parser.add_argument(
         "--processos", type=int, default=1, help="instâncias resolvidas ao mesmo tempo"
     )
+    parser.add_argument(
+        "--apenas-melhorias",
+        action="store_true",
+        help="só substitui uma solução já publicada por outra de objetivo maior",
+    )
     argumentos = parser.parse_args()
     if argumentos.processos < 1:
         parser.error("--processos deve ser pelo menos 1")
     solver = _criar_solver(argumentos)
     resultados = [
-        _gerar_dataset(solver, dataset, argumentos.saida, argumentos.processos)
+        _gerar_dataset(
+            solver, dataset, argumentos.saida, argumentos.processos, argumentos.apenas_melhorias
+        )
         for dataset in argumentos.datasets
     ]
     return int(not all(resultados))
