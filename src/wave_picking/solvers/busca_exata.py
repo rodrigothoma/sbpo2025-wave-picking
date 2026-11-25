@@ -37,8 +37,12 @@ from .gulosa import ordenar_por_oferta_util
 TEMPO_LIMITE_PADRAO = 200.0
 """Segundos para a busca, além do tempo gasto pelo solver inicial."""
 
-TAMANHO_VIZINHANCA_PADRAO = 20
-"""Corredores de fora (os de maior oferta útil) considerados em trocas e acréscimos."""
+TAMANHO_VIZINHANCA_PADRAO = 60
+"""Corredores de fora (os de maior oferta útil) considerados em trocas e acréscimos.
+
+Com 20, a busca parou em ótimos locais piores em b/0009, b/0011, x/0001 e x/0007;
+com 60, todas melhoraram e o ótimo local ainda foi atingido em menos de 2 minutos.
+"""
 
 TEMPO_POR_EMPACOTAMENTO = 10.0
 """Segundos máximos do PLI que escolhe os pedidos de um vizinho."""
