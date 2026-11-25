@@ -46,6 +46,7 @@ sbpo2025-wave-picking/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
 │       ├── grasp.py            # gulosa aleatorizada repetida + busca local
 │       ├── busca_exata.py      # busca local nos corredores com pedidos escolhidos por PLI
+│       ├── k_fixo.py           # PLI com k corredores fixos, guiado pela relaxação linear
 │       └── dinkelbach.py       # Dinkelbach com PLI, partindo do GRASP
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
@@ -68,11 +69,11 @@ uv run scripts/gerar_solucoes.py --processos 8
 uv run scripts/gerar_solucoes.py --paciencia 30 --processos 8   # insiste mais antes de parar
 uv run scripts/gerar_solucoes.py --solver gulosa                # só a construtiva (< 1 s)
 
-# solver completo: GRASP (até 150 s), busca local exata (até 250 s) e Dinkelbach com
-# PLI (até 150 s), dentro dos 600 s do desafio; só troca soluções publicadas por
-# outras melhores (cada processo usa até ~1,2 GB de RAM nas instâncias grandes)
-uv run scripts/gerar_solucoes.py --solver completo --tempo 150 --tempo-busca 250 \
-    --tempo-pli 150 --apenas-melhorias --processos 3
+# solver completo: GRASP (até 100 s), busca local exata (até 200 s), PLI com k fixo
+# (até 150 s) e Dinkelbach (até 100 s), dentro dos 600 s do desafio; só troca
+# soluções publicadas por outras melhores (cada processo usa até ~1,2 GB de RAM)
+uv run scripts/gerar_solucoes.py --solver completo --tempo 100 --tempo-busca 200 \
+    --tempo-k-fixo 150 --tempo-pli 100 --apenas-melhorias --processos 3
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -130,8 +131,15 @@ Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
    Nas instâncias b e x, onde o PLI completo do Dinkelbach é grande demais, foi esse
    passo que levou a maioria das soluções ao melhor valor conhecido.
 
-O solver `completo` encadeia GRASP → busca local exata → Dinkelbach: cada etapa parte
-da solução da anterior e só a substitui por uma melhor.
+5. **PLI com número fixo de corredores** (`solvers/k_fixo.py`): com `k` corredores
+   fixos, maximizar a razão é maximizar unidades. A relaxação linear desse PLI com
+   todos os corredores indica os promissores (maior `y` fracionário); o PLI inteiro
+   restrito aos 20 primeiros e aos atuais testa `k − 1`, `k` e `k + 1`. Resolve casos
+   em que os bons corredores têm pouca oferta útil e ficam fora da busca local
+   (em x/0008, levou de 0,962 ao melhor valor conhecido).
+
+O solver `completo` encadeia GRASP → busca local exata → PLI com k fixo → Dinkelbach:
+cada etapa parte da solução da anterior e só a substitui por uma melhor.
 
 ## Formatos
 
