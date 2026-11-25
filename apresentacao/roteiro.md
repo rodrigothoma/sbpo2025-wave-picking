@@ -45,7 +45,10 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
 
 **Parte 2: abordagem (11 min)**
 
-- **8 Visão geral:** ler → pré-processar → gulosa → GRASP → checker oficial.
+- **8 Visão geral:** filtrar → GRASP → busca exata → k fixo → Dinkelbach → checker
+  oficial. Cada etapa recebe a solução da anterior e só a troca por uma melhor; tudo
+  cabe nos 10 minutos por instância do desafio. A busca exata (em destaque) foi a etapa
+  que mais melhorou as instâncias grandes.
 - **9 Organização do código:** não é um arquivo só. `gerar_solucoes.py` roda cada
   instância com o solver completo, uma cadeia de quatro etapas em que cada uma parte da
   solução da anterior e só aceita melhorias: o GRASP dá a primeira solução boa; a busca
