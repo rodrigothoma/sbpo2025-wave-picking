@@ -36,20 +36,23 @@ sbpo2025-wave-picking/
 ├── src/wave_picking/           # código do grupo
 │   ├── instancia.py            # leitura das instâncias
 │   ├── solucao.py              # representação e leitura/escrita de soluções
-│   ├── avaliacao.py            # verificação de viabilidade e objetivo
+│   ├── avaliacao.py            # viabilidade, objetivo e resumo das métricas
 │   ├── preprocessamento.py     # descarta pedidos impossíveis e corredores inúteis
 │   ├── refinamento.py          # remove corredores redundantes, completa a onda
 │   ├── busca_local.py          # retira/acrescenta/troca corredores enquanto melhora
+│   ├── visualizacao.py         # preparação pura dos dados das figuras
 │   └── solvers/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
-│       └── grasp.py            # gulosa aleatorizada repetida + busca local
+│       ├── grasp.py            # gulosa aleatorizada repetida + busca local
+│       └── refino.py           # remove corredores e pedidos redundantes
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
 │   ├── gerar_solucoes.py       # resolve as instâncias e valida no checker oficial
+│   ├── gerar_graficos.py       # gera as figuras da apresentação (grupo viz)
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
 ├── resultados/                 # saídas temporárias (ignoradas pelo git)
-└── apresentacao/               # material da apresentação de 5 minutos
+└── apresentacao/               # material da apresentação (mínimo 10 min)
 ```
 
 ## Como usar
@@ -59,10 +62,17 @@ Pré-requisitos: Python ≥ 3.11 e [uv](https://docs.astral.sh/uv/).
 ```sh
 uv sync                                  # cria o ambiente e instala dependências
 
-# gerar as soluções com o GRASP (8 instâncias em paralelo)
-uv run scripts/gerar_solucoes.py --processos 8
-uv run scripts/gerar_solucoes.py --paciencia 30 --processos 8   # insiste mais antes de parar
-uv run scripts/gerar_solucoes.py --solver gulosa                # só a construtiva (< 1 s)
+# gerar as soluções entregues com o refino e registrar o log determinístico
+uv run scripts/gerar_solucoes.py --solver refino --log-csv resultados/log_publicacao.csv
+
+# gerar com o GRASP (8 instâncias em paralelo) ou só com a construtiva
+uv run scripts/gerar_solucoes.py --solver grasp --processos 8
+uv run scripts/gerar_solucoes.py --solver grasp --paciencia 30 --processos 8
+uv run scripts/gerar_solucoes.py --solver gulosa               # diagnóstico (< 1 s)
+
+# gerar as cinco figuras (matplotlib fica apenas no grupo opcional viz)
+uv sync --group viz
+uv run scripts/gerar_graficos.py
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -83,8 +93,10 @@ uv run pytest            # testes automatizados
 ```
 
 O `avaliar.py` imprime, por instância, o objetivo obtido, o melhor conhecido e o gap,
-e salva a tabela em `resultados/comparacao.csv`. Instâncias sem solução ou inviáveis
-contam como 0 na razão média (mesma regra da avaliação do trabalho).
+e salva a tabela em `resultados/comparacao.csv`. O `resumir_metricas` resume as duas
+razões oficiais (média por instância e razão das somas) e a perda absoluta entre elas.
+Instâncias sem solução ou inviáveis contam como 0 na razão média (mesma regra da
+avaliação do trabalho).
 
 ## Estratégia
 
@@ -101,6 +113,34 @@ contam como 0 na razão média (mesma regra da avaliação do trabalho).
 O GRASP começa pela gulosa original e só aceita melhorias, então nunca fica pior que ela.
 Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
 `--tempo` (padrão 570 s) é só um teto abaixo dos 10 minutos do desafio.
+
+3. **Refino por remoção** (`solvers/refino.py`): enumera a remoção de um corredor
+   seguida da remoção de um pedido, reavalia cada candidata com o verificador do
+   grupo e para após 32 avaliações sem melhoria. É determinístico e fácil de explicar
+   na banca: troca menos unidades por um corredor a menos.
+4. **Porteiro de entrega** (`scripts/gerar_solucoes.py`): valida cada candidata no
+   `checker.py` antes de gravar, mantém a solução anterior quando não há melhoria
+   além da tolerância e usa a gulosa como fallback se o refino for rejeitado.
+
+As soluções publicadas usam o refino e passam 50/50 no `checker.py`: razão média
+`0,9369` e razão das somas `0,9632`, contra `0,9194` e `0,9613` da gulosa.
+
+## Figuras e apresentação
+
+`scripts/gerar_graficos.py` grava cinco figuras em `resultados/graficos/`, cada uma
+em PNG e SVG:
+
+- `diagrama_a0020`: onda da gulosa, do refino e do ótimo didático de `a/0020`.
+- `evolucao_instancias`: objetivo por instância, antes e depois do refino.
+- `ganhos_dataset`: ganho absoluto do refino em cada dataset.
+- `metricas_dataset`: razão média e razão das somas por dataset.
+- `perdas_absolutas`: distância entre as duas razões oficiais.
+
+Roteiro da apresentação (mínimo 10 min):
+
+- **0–5 min:** entendimento do problema, objetivo e restrições da onda.
+- **5–20 min:** abordagem (gulosa, GRASP, refino, porteiro) e resultados, incluindo
+  o diagrama de `a/0020`, as cinco figuras e a comparação com os valores de referência.
 
 ## Formatos
 
@@ -126,5 +166,5 @@ n_corredores
 
 - **Qualidade da solução (competitiva):** `nota = 10 × desempenho_do_grupo / melhor_desempenho_da_turma`;
   solução inviável no `checker.py` vale zero na instância.
-- **Apresentação (5 min):** 2 min de entendimento do problema + 3 min de abordagem e resultados
-  comparados com os valores de referência.
+- **Apresentação (mínimo 10 min):** 0–5 min de entendimento do problema; 5–20 min de
+  abordagem e resultados comparados com os valores de referência.
