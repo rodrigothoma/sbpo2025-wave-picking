@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from wave_picking import Instancia, Solucao, avaliar
@@ -61,3 +63,41 @@ def test_modelo_restrito_ignora_corredores_de_fora(instancia_exemplo: Instancia)
     assert resultado.solucao is not None
     assert set(resultado.solucao.corredores) <= {1, 3}
     assert unidades_da_onda(instancia_exemplo, resultado.solucao.pedidos) == 10
+
+
+def _modelo_com_k_fixo(instancia: Instancia, k: int, exigir_lb: bool) -> ModeloParametrico:
+    """Modelo do exemplo que maximiza unidades com exatamente ``k`` corredores."""
+    modelo = ModeloParametrico(instancia, range(5), range(5), com_cobertura=False)
+    modelo.definir_lambda(0.0)
+    modelo.fixar_numero_de_corredores(k)
+    modelo.exigir_lb(exigir_lb)
+    return modelo
+
+
+def test_k_fixo_encontra_os_corredores_da_solucao_otima(instancia_exemplo: Instancia) -> None:
+    """Com 2 corredores, o máximo de unidades (10) está nos corredores 1 e 3."""
+    resultado = _modelo_com_k_fixo(instancia_exemplo, 2, exigir_lb=True).resolver(10.0)
+    assert resultado.otimo
+    assert resultado.solucao is not None
+    assert sorted(resultado.solucao.corredores) == [1, 3]
+    assert unidades_da_onda(instancia_exemplo, resultado.solucao.pedidos) == 10
+
+
+def test_sem_exigir_lb_o_modelo_sempre_tem_solucao(instancia_exemplo: Instancia) -> None:
+    """Com 1 corredor o máximo é 5 unidades (corredor 4): LB = 6 é inalcançável.
+
+    Sem exigir LB, o modelo continua tendo solução.
+    """
+    instancia = replace(instancia_exemplo, lb=6)
+    assert _modelo_com_k_fixo(instancia, 1, exigir_lb=True).resolver(10.0).solucao is None
+    resultado = _modelo_com_k_fixo(instancia, 1, exigir_lb=False).resolver(10.0)
+    assert resultado.solucao is not None
+    assert len(resultado.solucao.corredores) == 1
+
+
+def test_relaxacao_linear_respeita_o_numero_de_corredores(instancia_exemplo: Instancia) -> None:
+    """Na relaxação, os valores (possivelmente fracionários) dos y somam k."""
+    modelo = _modelo_com_k_fixo(instancia_exemplo, 2, exigir_lb=False)
+    modelo.relaxar_integralidade(True)
+    modelo.resolver(10.0)
+    assert sum(modelo.valores_dos_corredores().values()) == pytest.approx(2.0)

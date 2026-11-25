@@ -17,7 +17,9 @@ de cobertura também são redundantes para soluções inteiras e apertam a relax
 mas criam uma linha por par (pedido, item); por isso são opcionais.
 
 Entre as iterações do Dinkelbach só muda o custo ``-λ`` dos corredores, então o
-mesmo modelo é reaproveitado.
+mesmo modelo é reaproveitado. O modelo também aceita fixar o número de corredores
+(``Σ_a y_a = k``), deixar de exigir ``LB`` e resolver só a relaxação linear, usados
+pela busca com número fixo de corredores.
 """
 
 from __future__ import annotations
@@ -83,6 +85,9 @@ class ModeloParametrico:
         """
         self.pedidos = list(pedidos)
         self.corredores = list(corredores)
+        self._lb = instancia.lb
+        self._ub = instancia.ub
+        self._linha_numero_corredores: int | None = None
         # O construtor do highspy não tem anotação de tipos; o restante da API tem.
         self._highs = highspy.Highs()  # type: ignore[no-untyped-call]
         self._highs.setOptionValue("output_flag", False)
@@ -112,6 +117,32 @@ class ModeloParametrico:
         sugestao.col_value = valores
         sugestao.value_valid = True
         self._highs.setSolution(sugestao)
+
+    def fixar_numero_de_corredores(self, k: int) -> None:
+        """Exige exatamente ``k`` corredores visitados (``Σ_a y_a = k``)."""
+        if self._linha_numero_corredores is None:
+            n = len(self.corredores)
+            indices = np.arange(len(self.pedidos), self.n_colunas, dtype=np.int32)
+            self._highs.addRow(k, k, n, indices, np.ones(n, dtype=np.float64))
+            self._linha_numero_corredores = self._highs.getNumRow() - 1
+        else:
+            self._highs.changeRowBounds(self._linha_numero_corredores, k, k)
+
+    def exigir_lb(self, exigir: bool) -> None:
+        """Liga ou desliga a restrição (2); sem ela, a onda vazia é sempre viável."""
+        self._highs.changeRowBounds(LINHA_TAMANHO_ONDA, self._lb if exigir else 0.0, self._ub)
+
+    def relaxar_integralidade(self, relaxar: bool) -> None:
+        """Alterna entre o PLI e a sua relaxação linear, com variáveis contínuas em [0, 1]."""
+        tipo = highspy.HighsVarType.kContinuous if relaxar else highspy.HighsVarType.kInteger
+        indices = np.arange(self.n_colunas, dtype=np.int32)
+        tipos = np.full(self.n_colunas, int(tipo), dtype=np.uint8)
+        self._highs.changeColsIntegrality(self.n_colunas, indices, tipos)
+
+    def valores_dos_corredores(self) -> dict[int, float]:
+        """Valor de cada ``y_a`` na última resolução (fracionário na relaxação linear)."""
+        valores = self._highs.getSolution().col_value[len(self.pedidos) :]
+        return dict(zip(self.corredores, valores, strict=True))
 
     def resolver(self, tempo_limite: float) -> ResultadoPLI:
         """Resolve o subproblema para o ``λ`` atual.
