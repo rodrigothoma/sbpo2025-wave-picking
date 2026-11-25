@@ -5,5 +5,6 @@ from .busca_exata import BuscaLocalExata
 from .dinkelbach import Dinkelbach
 from .grasp import Grasp
 from .gulosa import GulosaPorCorredores
+from .k_fixo import PliComKFixo
 
-__all__ = ["BuscaLocalExata", "Dinkelbach", "Grasp", "GulosaPorCorredores", "Solver"]
+__all__ = ["BuscaLocalExata", "Dinkelbach", "Grasp", "GulosaPorCorredores", "PliComKFixo", "Solver"]
