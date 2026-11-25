@@ -15,11 +15,13 @@ from tempfile import TemporaryDirectory
 
 from avaliar import DATASETS_PADRAO, executar_checker_oficial
 from wave_picking import Instancia, Solucao, avaliar, escrever_solucao, ler_instancia
-from wave_picking.solvers import Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers import Dinkelbach, Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers.dinkelbach import TEMPO_LIMITE_PADRAO as TEMPO_PLI_PADRAO
+from wave_picking.solvers.dinkelbach import TEMPO_POR_ITERACAO_PADRAO
 from wave_picking.solvers.grasp import PACIENCIA_PADRAO, TEMPO_LIMITE_PADRAO
 
 RAIZ = Path(__file__).resolve().parent.parent
-SOLVERS = ["grasp", "gulosa"]
+SOLVERS = ["grasp", "gulosa", "dinkelbach"]
 
 
 def _validar_candidata(
@@ -117,9 +119,12 @@ def _criar_solver(argumentos: argparse.Namespace) -> Solver:
     """Instancia o solver escolhido na linha de comando."""
     if argumentos.solver == "gulosa":
         return GulosaPorCorredores()
-    return Grasp(
+    grasp = Grasp(
         tempo_limite=argumentos.tempo, paciencia=argumentos.paciencia, semente=argumentos.semente
     )
+    if argumentos.solver == "dinkelbach":
+        return Dinkelbach(grasp, argumentos.tempo_pli, argumentos.tempo_iteracao)
+    return grasp
 
 
 def main() -> int:
@@ -145,6 +150,18 @@ def main() -> int:
         help="o GRASP encerra cada fase após esses segundos sem melhoria",
     )
     parser.add_argument("--semente", type=int, default=0, help="semente do GRASP")
+    parser.add_argument(
+        "--tempo-pli",
+        type=float,
+        default=TEMPO_PLI_PADRAO,
+        help="segundos do Dinkelbach por instância, depois do GRASP que dá a solução inicial",
+    )
+    parser.add_argument(
+        "--tempo-iteracao",
+        type=float,
+        default=TEMPO_POR_ITERACAO_PADRAO,
+        help="segundos máximos de cada PLI do Dinkelbach",
+    )
     parser.add_argument(
         "--processos", type=int, default=1, help="instâncias resolvidas ao mesmo tempo"
     )
