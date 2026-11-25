@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import subprocess
 import sys
 import time
@@ -105,7 +106,10 @@ def _executar(
         for arquivo, destino in zip(instancias, destinos, strict=True):
             yield _tentar_gerar(solver, arquivo, destino)
         return
-    with ProcessPoolExecutor(max_workers=processos) as executor:
+    # "spawn" cria processos limpos: com "fork", as threads do HiGHS no processo pai
+    # podem deixar os filhos travados.
+    contexto = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=processos, mp_context=contexto) as executor:
         yield from executor.map(_tentar_gerar, repeat(solver), instancias, destinos)
 
 
