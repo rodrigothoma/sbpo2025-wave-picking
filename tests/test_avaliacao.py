@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from wave_picking import Instancia, Solucao, avaliar, escrever_solucao
+from wave_picking import Instancia, Solucao, avaliar, escrever_solucao, resumir_metricas
 
 CHECKER_OFICIAL = Path(__file__).resolve().parent.parent / "oficial" / "checker.py"
 
@@ -85,3 +85,30 @@ def test_concorda_com_o_checker_oficial(
     assert f"Is solution feasible: {avaliacao.viavel}" in saida
     if avaliacao.viavel:
         assert f"Objective function value: {avaliacao.objetivo}" in saida
+
+
+def test_resume_media_e_razao_das_somas() -> None:
+    """As duas métricas diferem quando os objetivos não são proporcionais aos melhores."""
+    resumo = resumir_metricas([(1.0, 2.0), (3.0, 10.0)])
+    assert resumo.media_razoes == pytest.approx(0.4)
+    assert resumo.razao_somas == pytest.approx(4 / 12)
+
+
+def test_resumo_sem_instancias_e_zero() -> None:
+    """Sem instâncias, as duas métricas são zero."""
+    resumo = resumir_metricas([])
+    assert resumo.media_razoes == 0.0
+    assert resumo.razao_somas == 0.0
+
+
+def test_resumo_conta_objetivo_zero() -> None:
+    """Instância inviável ou ausente entra com objetivo zero nas duas métricas."""
+    resumo = resumir_metricas([(0.0, 10.0), (10.0, 10.0)])
+    assert resumo.media_razoes == pytest.approx(0.5)
+    assert resumo.razao_somas == pytest.approx(0.5)
+
+
+def test_resumo_rejeita_melhor_zero() -> None:
+    """Melhor valor zero tornaria a razão indefinida."""
+    with pytest.raises(ValueError, match="melhor valor conhecido"):
+        resumir_metricas([(1.0, 0.0)])

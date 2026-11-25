@@ -16,6 +16,19 @@ from .solucao import Solucao
 
 
 @dataclass(frozen=True)
+class ResumoMetricas:
+    """Agregação das métricas de qualidade de um conjunto de instâncias.
+
+    Attributes:
+        media_razoes: Média de ``objetivo / melhor`` por instância.
+        razao_somas: Razão entre a soma dos objetivos e a soma dos melhores valores.
+    """
+
+    media_razoes: float
+    razao_somas: float
+
+
+@dataclass(frozen=True)
 class Avaliacao:
     """Resultado da verificação de uma solução.
 
@@ -49,6 +62,33 @@ def avaliar(instancia: Instancia, solucao: Solucao) -> Avaliacao:
 
     violacao = _primeira_violacao(instancia, pedidos, corredores, unidades)
     return Avaliacao(violacao is None, objetivo, unidades, violacao or "")
+
+
+def resumir_metricas(pares: Iterable[tuple[float, float]]) -> ResumoMetricas:
+    """Resume qualidade por média das razões e por razão das somas.
+
+    Cada par é ``(objetivo, melhor)``; instâncias inviáveis ou sem solução devem
+    entrar com objetivo zero e contar para as duas métricas.
+
+    Args:
+        pares: Pares objetivo/melhor de todas as instâncias consideradas.
+
+    Returns:
+        As duas métricas, ou zero nas duas se não houver pares.
+
+    Raises:
+        ValueError: Se algum melhor valor for zero.
+    """
+    entradas = list(pares)
+    if any(melhor == 0 for _, melhor in entradas):
+        raise ValueError("melhor valor conhecido não pode ser zero")
+    if not entradas:
+        return ResumoMetricas(0.0, 0.0)
+
+    soma_objetivos = sum(objetivo for objetivo, _ in entradas)
+    soma_melhores = sum(melhor for _, melhor in entradas)
+    media = sum(objetivo / melhor for objetivo, melhor in entradas) / len(entradas)
+    return ResumoMetricas(media, soma_objetivos / soma_melhores)
 
 
 def unidades_da_onda(instancia: Instancia, pedidos: Iterable[int]) -> int:
