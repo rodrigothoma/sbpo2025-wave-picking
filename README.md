@@ -41,9 +41,11 @@ sbpo2025-wave-picking/
 │   ├── refinamento.py          # remove corredores redundantes, completa a onda
 │   ├── busca_local.py          # retira/acrescenta/troca corredores enquanto melhora
 │   ├── pli.py                  # modelo de PLI do subproblema do Dinkelbach (HiGHS)
+│   ├── empacotamento.py        # escolha ótima dos pedidos para corredores fixos (PLI)
 │   └── solvers/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
 │       ├── grasp.py            # gulosa aleatorizada repetida + busca local
+│       ├── busca_exata.py      # busca local nos corredores com pedidos escolhidos por PLI
 │       └── dinkelbach.py       # Dinkelbach com PLI, partindo do GRASP
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
@@ -66,10 +68,11 @@ uv run scripts/gerar_solucoes.py --processos 8
 uv run scripts/gerar_solucoes.py --paciencia 30 --processos 8   # insiste mais antes de parar
 uv run scripts/gerar_solucoes.py --solver gulosa                # só a construtiva (< 1 s)
 
-# GRASP (até 270 s) seguido do Dinkelbach com PLI (até 300 s), dentro dos 600 s do
-# desafio; só troca soluções publicadas por outras melhores
-uv run scripts/gerar_solucoes.py --solver dinkelbach --tempo 270 --tempo-pli 300 \
-    --apenas-melhorias --processos 4
+# solver completo: GRASP (até 150 s), busca local exata (até 250 s) e Dinkelbach com
+# PLI (até 150 s), dentro dos 600 s do desafio; só troca soluções publicadas por
+# outras melhores (cada processo usa até ~1,2 GB de RAM nas instâncias grandes)
+uv run scripts/gerar_solucoes.py --solver completo --tempo 150 --tempo-busca 250 \
+    --tempo-pli 150 --apenas-melhorias --processos 3
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -119,6 +122,16 @@ Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
    apertam a relaxação linear. Cada iteração tem até `--tempo-iteracao` segundos
    (padrão 60); se uma iteração não melhora, a seguinte recebe todo o tempo que resta.
    O método parte da solução do GRASP e nunca devolve algo pior que ela.
+4. **Busca local exata** (`solvers/busca_exata.py` e `empacotamento.py`): com os
+   corredores fixos, o PLI que escolhe os pedidos é pequeno e resolvido em frações de
+   segundo, e encontra ondas maiores que a escolha gulosa. A busca tenta retirar,
+   trocar e acrescentar um corredor (entre os 60 de maior oferta útil), escolhendo os
+   pedidos de cada vizinho por esse PLI, e aceita o primeiro vizinho de razão maior.
+   Nas instâncias b e x, onde o PLI completo do Dinkelbach é grande demais, foi esse
+   passo que levou a maioria das soluções ao melhor valor conhecido.
+
+O solver `completo` encadeia GRASP → busca local exata → Dinkelbach: cada etapa parte
+da solução da anterior e só a substitui por uma melhor.
 
 ## Formatos
 
