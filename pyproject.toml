@@ -5,6 +5,7 @@ description = "Trabalho prático: Problema de Seleção de Pedidos em Ondas (Des
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "highspy>=1.16.0",
     "numpy>=2.2",
 ]
 
