@@ -120,6 +120,31 @@ def test_apenas_melhorias_substitui_publicada_pior(
     assert resultado == GulosaPorCorredores().resolver(ler_instancia(arquivo_exemplo))
 
 
+def test_publica_solucao_do_solver_completo(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Com ``--solver completo``, o exemplo do enunciado chega ao ótimo 5."""
+    arquivo = tmp_path / "datasets" / "b" / "instance_0001.txt"
+    arquivo.write_bytes(arquivo_exemplo.read_bytes())
+    saida = tmp_path / "saida"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            *("gerar_solucoes.py", "--datasets", "b", "--saida", str(saida), "--solver"),
+            *("completo", "--tempo", "0.1", "--tempo-busca", "5", "--tempo-pli", "5"),
+        ],
+    )
+
+    assert executar_gerador() == 0
+
+    solucao = ler_solucao(saida / "b" / arquivo.name)
+    assert avaliar(ler_instancia(arquivo), solucao).objetivo == 5
+
+
 def test_preserva_arquivo_apos_rejeicao_do_checker(
     executar_gerador: Callable[[], int],
     arquivo_exemplo: Path,

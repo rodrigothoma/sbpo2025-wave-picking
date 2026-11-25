@@ -22,13 +22,14 @@ from wave_picking import (
     ler_instancia,
     ler_solucao,
 )
-from wave_picking.solvers import Dinkelbach, Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers import BuscaLocalExata, Dinkelbach, Grasp, GulosaPorCorredores, Solver
+from wave_picking.solvers.busca_exata import TEMPO_LIMITE_PADRAO as TEMPO_BUSCA_PADRAO
 from wave_picking.solvers.dinkelbach import TEMPO_LIMITE_PADRAO as TEMPO_PLI_PADRAO
 from wave_picking.solvers.dinkelbach import TEMPO_POR_ITERACAO_PADRAO
 from wave_picking.solvers.grasp import PACIENCIA_PADRAO, TEMPO_LIMITE_PADRAO
 
 RAIZ = Path(__file__).resolve().parent.parent
-SOLVERS = ["grasp", "gulosa", "dinkelbach"]
+SOLVERS = ["grasp", "gulosa", "dinkelbach", "completo"]
 
 
 def _validar_candidata(
@@ -168,6 +169,9 @@ def _criar_solver(argumentos: argparse.Namespace) -> Solver:
     )
     if argumentos.solver == "dinkelbach":
         return Dinkelbach(grasp, argumentos.tempo_pli, argumentos.tempo_iteracao)
+    if argumentos.solver == "completo":
+        busca = BuscaLocalExata(grasp, argumentos.tempo_busca)
+        return Dinkelbach(busca, argumentos.tempo_pli, argumentos.tempo_iteracao)
     return grasp
 
 
@@ -194,6 +198,12 @@ def main() -> int:
         help="o GRASP encerra cada fase após esses segundos sem melhoria",
     )
     parser.add_argument("--semente", type=int, default=0, help="semente do GRASP")
+    parser.add_argument(
+        "--tempo-busca",
+        type=float,
+        default=TEMPO_BUSCA_PADRAO,
+        help="segundos da busca local exata no solver completo, depois do GRASP",
+    )
     parser.add_argument(
         "--tempo-pli",
         type=float,
