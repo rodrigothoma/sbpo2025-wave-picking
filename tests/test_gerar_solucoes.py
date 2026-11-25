@@ -24,7 +24,9 @@ def executar_gerador(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callabl
     monkeypatch.setattr(gerar_solucoes, "RAIZ", tmp_path)
     saida = tmp_path / "saida"
     monkeypatch.setattr(
-        sys, "argv", ["gerar_solucoes.py", "--datasets", "b", "--saida", str(saida)]
+        sys,
+        "argv",
+        ["gerar_solucoes.py", "--datasets", "b", "--saida", str(saida), "--solver", "gulosa"],
     )
     (tmp_path / "datasets" / "b").mkdir(parents=True)
     return gerar_solucoes.main
@@ -101,3 +103,33 @@ def test_rejeita_saida_dentro_de_datasets(
     relatorio = capsys.readouterr()
     assert "b/instance_0001.txt" in relatorio.err
     assert "o destino da solução fica dentro de datasets/" in relatorio.err
+
+
+def test_resolve_em_paralelo(
+    executar_gerador: Callable[[], int],
+    arquivo_exemplo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Com dois processos, as duas instâncias são resolvidas e relatadas na ordem."""
+    dataset = tmp_path / "datasets" / "b"
+    for nome in ["instance_0001.txt", "instance_0002.txt"]:
+        (dataset / nome).write_bytes(arquivo_exemplo.read_bytes())
+    saida = tmp_path / "saida"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            *("gerar_solucoes.py", "--datasets", "b", "--saida", str(saida)),
+            *("--tempo", "0.1", "--processos", "2"),
+        ],
+    )
+
+    assert executar_gerador() == 0
+
+    for nome in ["instance_0001.txt", "instance_0002.txt"]:
+        assert avaliar(ler_instancia(dataset / nome), ler_solucao(saida / "b" / nome)).objetivo == 5
+    relatorio = capsys.readouterr().out
+    assert relatorio.index("instance_0001.txt") < relatorio.index("instance_0002.txt")
+    assert "2/2 soluções aprovadas" in relatorio
