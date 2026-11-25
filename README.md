@@ -40,9 +40,11 @@ sbpo2025-wave-picking/
 │   ├── preprocessamento.py     # descarta pedidos impossíveis e corredores inúteis
 │   ├── refinamento.py          # remove corredores redundantes, completa a onda
 │   ├── busca_local.py          # retira/acrescenta/troca corredores enquanto melhora
+│   ├── pli.py                  # modelo de PLI do subproblema do Dinkelbach (HiGHS)
 │   └── solvers/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
-│       └── grasp.py            # gulosa aleatorizada repetida + busca local
+│       ├── grasp.py            # gulosa aleatorizada repetida + busca local
+│       └── dinkelbach.py       # Dinkelbach com PLI, partindo do GRASP
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
 │   ├── gerar_solucoes.py       # resolve as instâncias e valida no checker oficial
@@ -63,6 +65,11 @@ uv sync                                  # cria o ambiente e instala dependênci
 uv run scripts/gerar_solucoes.py --processos 8
 uv run scripts/gerar_solucoes.py --paciencia 30 --processos 8   # insiste mais antes de parar
 uv run scripts/gerar_solucoes.py --solver gulosa                # só a construtiva (< 1 s)
+
+# GRASP (até 270 s) seguido do Dinkelbach com PLI (até 300 s), dentro dos 600 s do
+# desafio; só troca soluções publicadas por outras melhores
+uv run scripts/gerar_solucoes.py --solver dinkelbach --tempo 270 --tempo-pli 300 \
+    --apenas-melhorias --processos 4
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -101,6 +108,17 @@ contam como 0 na razão média (mesma regra da avaliação do trabalho).
 O GRASP começa pela gulosa original e só aceita melhorias, então nunca fica pior que ela.
 Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
 `--tempo` (padrão 570 s) é só um teto abaixo dos 10 minutos do desafio.
+
+3. **Dinkelbach com PLI** (`solvers/dinkelbach.py` e `pli.py`): o objetivo
+   unidades/corredores é uma razão. Com `λ` igual à razão da melhor solução, o HiGHS
+   resolve o PLI `max unidades − λ · corredores` sujeito às restrições (2)–(4).
+   Valor positivo significa uma solução de razão maior que `λ`, que vira a nova
+   referência; valor zero prova que `λ` é ótimo. O modelo usa a oferta de cada item
+   limitada à demanda total e, nas instâncias menores, restrições de cobertura
+   (um pedido só entra se cada item seu estiver em algum corredor visitado), que
+   apertam a relaxação linear. Cada iteração tem até `--tempo-iteracao` segundos
+   (padrão 60); se uma iteração não melhora, a seguinte recebe todo o tempo que resta.
+   O método parte da solução do GRASP e nunca devolve algo pior que ela.
 
 ## Formatos
 
