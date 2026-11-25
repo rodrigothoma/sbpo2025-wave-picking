@@ -12,8 +12,10 @@ nenhuma solução supera ``λ`` e ela é ótima. A razão cresce a cada iteraç�
 geral, poucas iterações bastam.
 
 Na prática o PLI das instâncias grandes não é resolvido até o fim no tempo
-disponível. Por isso cada iteração tem um tempo máximo e o método para quando uma
-iteração não melhora a solução; a resposta nunca é pior que a solução inicial.
+disponível. Por isso cada iteração tem um tempo máximo, para que ``λ`` suba assim que
+o HiGHS encontra uma solução melhor. Se uma iteração esgota esse tempo sem melhorar,
+a seguinte recebe todo o tempo restante; o método para quando o HiGHS prova que
+``λ`` é ótimo ou o tempo acaba. A resposta nunca é pior que a solução inicial.
 """
 
 from __future__ import annotations
@@ -102,11 +104,16 @@ class Dinkelbach:
             preprocessamento.corredores_uteis,
             self._usar_cobertura(instancia, preprocessamento),
         )
+        tempo_iteracao = self.tempo_por_iteracao
         while (restante := prazo - time.perf_counter()) > 0:
-            melhorada = self._iterar(instancia, preprocessamento, modelo, melhor, restante)
-            if melhorada is None:
+            tempo = min(restante, tempo_iteracao)
+            otimo, melhorada = self._iterar(instancia, preprocessamento, modelo, melhor, tempo)
+            if melhorada is not None:
+                melhor = melhorada
+            elif otimo or tempo >= restante:
                 break
-            melhor = melhorada
+            else:
+                tempo_iteracao = restante
         return melhor
 
     def _usar_cobertura(self, instancia: Instancia, preprocessamento: Preprocessamento) -> bool:
@@ -120,26 +127,27 @@ class Dinkelbach:
         preprocessamento: Preprocessamento,
         modelo: ModeloParametrico,
         atual: Solucao,
-        restante: float,
-    ) -> Solucao | None:
+        tempo: float,
+    ) -> tuple[bool, Solucao | None]:
         """Resolve ``F(λ)`` com ``λ`` = razão de ``atual``.
 
         Returns:
-            Uma solução de razão maior que ``λ``, ou ``None`` se não foi encontrada.
+            Se o HiGHS provou a otimalidade do subproblema e uma solução de razão
+            maior que ``λ``, ou ``None`` se não foi encontrada.
         """
         lambda_ = avaliar(instancia, atual).objetivo
         modelo.definir_lambda(lambda_)
         modelo.sugerir_solucao(atual)
-        resultado = modelo.resolver(min(restante, self.tempo_por_iteracao))
+        resultado = modelo.resolver(tempo)
         candidata = _refinar(instancia, preprocessamento, resultado)
         avaliacao = avaliar(instancia, candidata) if candidata is not None else None
         _registrar(instancia, lambda_, resultado, avaliacao.objetivo if avaliacao else None)
 
         if avaliacao is None or not avaliacao.viavel:
-            return None
+            return resultado.otimo, None
         if avaliacao.objetivo <= lambda_ + TOLERANCIA_MELHORIA:
-            return None
-        return candidata
+            return resultado.otimo, None
+        return resultado.otimo, candidata
 
 
 def _refinar(

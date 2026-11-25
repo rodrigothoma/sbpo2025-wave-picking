@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 
 from wave_picking import Instancia, Solucao, avaliar
-from wave_picking.solvers import Dinkelbach, GulosaPorCorredores, Solver
+from wave_picking.pli import ResultadoPLI
+from wave_picking.solvers import Dinkelbach, GulosaPorCorredores, Solver, dinkelbach
 
 TEMPO_LIMITE_TESTE = 10.0
 
@@ -60,3 +61,38 @@ def test_rejeita_tempo_negativo() -> None:
     """Tempos negativos são erro de configuração."""
     with pytest.raises(ValueError, match="não negativos"):
         Dinkelbach(GulosaPorCorredores(), tempo_limite=-1)
+
+
+class _ModeloSemMelhoria:
+    """Modelo falso que nunca encontra solução e registra o tempo de cada resolução."""
+
+    tempos: list[float]
+
+    def __init__(self, *_: object) -> None:
+        """Começa sem resoluções registradas."""
+        _ModeloSemMelhoria.tempos = []
+
+    def definir_lambda(self, lambda_: float) -> None:
+        """Ignora o λ."""
+
+    def sugerir_solucao(self, solucao: Solucao) -> None:
+        """Ignora a sugestão."""
+
+    def resolver(self, tempo_limite: float) -> ResultadoPLI:
+        """Registra o tempo pedido e devolve um resultado sem solução."""
+        _ModeloSemMelhoria.tempos.append(tempo_limite)
+        return ResultadoPLI(solucao=None, otimo=False, limitante=0.0)
+
+
+def test_sem_melhoria_tenta_de_novo_com_todo_o_tempo_restante(
+    instancia_exemplo: Instancia, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Após uma iteração sem melhoria, a seguinte usa o tempo restante e o método para."""
+    monkeypatch.setattr(dinkelbach, "ModeloParametrico", _ModeloSemMelhoria)
+    inicial = Solucao([0, 4], [0, 1])
+    solver = Dinkelbach(_SolverFixo(inicial), tempo_limite=100, tempo_por_iteracao=1)
+
+    assert solver.resolver(instancia_exemplo) == inicial
+    primeiro, segundo = _ModeloSemMelhoria.tempos
+    assert primeiro == 1
+    assert segundo == pytest.approx(100, abs=1)
