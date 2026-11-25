@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seleção de Pedidos em Ondas</title>
+<style>
+:root {
+  --verde: #019B45;
+  --verde-escuro: #006B30;
+  --verde-claro: #E3F4EA;
+  --tinta: #14181F;
+  --cinza: #46505E;
+  --cinza-claro: #E3E7EC;
+  --cinza-fundo: #F3F5F7;
+  --gulosa: #8A94A3;
+  --erro: #C62828;
+  --i0: #1F63C6;
+  --i1: #C25400;
+  --i2: #7E3AA8;
+  --i3: #B0124F;
+  --i4: #00796B;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--tinta);
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+#palco { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: center; }
+
+/* ---------- slides ---------- */
+.slide {
+  position: absolute; inset: 0; padding: 48px 80px 70px; display: flex; flex-direction: column;
+  opacity: 0; visibility: hidden; transform: translateX(70px);
+  transition: opacity .45s ease, transform .45s ease, visibility .45s;
+}
+.slide.ativo { opacity: 1; visibility: visible; transform: none; }
+.slide.passado { transform: translateX(-70px); }
+.secao { margin: 0 0 6px; font-size: 26px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--verde); }
+h2 { margin: 0 0 26px; font-size: 58px; line-height: 1.08; font-weight: 800; }
+h3 { margin: 0 0 12px; font-size: 34px; }
+.corpo { flex: 1; display: flex; gap: 56px; min-height: 0; }
+.coluna { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+p, li { font-size: 36px; line-height: 1.3; }
+ul.topicos { margin: 0; padding: 0; list-style: none; }
+ul.topicos > li { position: relative; padding-left: 46px; margin: 0 0 22px; }
+ul.topicos > li::before { content: ""; position: absolute; left: 6px; top: 17px; width: 18px; height: 18px; border-radius: 50%; background: var(--verde); }
+ol.numerada { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+ol.numerada > li { counter-increment: n; position: relative; padding-left: 72px; margin: 0 0 18px; font-size: 32px; }
+ol.numerada > li::before {
+  content: counter(n); position: absolute; left: 0; top: -4px; width: 52px; height: 52px; border-radius: 50%;
+  background: var(--verde); color: #fff; font-weight: 800; font-size: 30px; display: grid; place-items: center;
+}
+b, strong { font-weight: 800; }
+.verde { color: var(--verde-escuro); }
+.erro { color: var(--erro); }
+.cinza { color: var(--cinza); }
+.destaque { background: var(--verde-claro); border-radius: 18px; padding: 22px 30px; }
+.centro { text-align: center; }
+.mono { font-family: Consolas, "DejaVu Sans Mono", "Courier New", monospace; }
+
+/* revelação automática: ao entrar no slide, os elementos .passo aparecem em sequência */
+.passo { opacity: 0; transform: translateY(18px); transition: opacity .45s ease, transform .45s ease; }
+.slide.ativo .passo { opacity: 1; transform: none; transition-delay: var(--atraso, 0ms); }
+
+/* ---------- capa ---------- */
+.capa { padding: 70px 96px; justify-content: center; }
+.capa .logo-capa { height: 150px; align-self: flex-start; margin-bottom: 40px; }
+.capa h1 { margin: 0; font-size: 104px; line-height: 1.02; font-weight: 900; }
+.capa .sub { margin: 26px 0 0; font-size: 40px; color: var(--cinza); }
+.capa .faixa { width: 200px; height: 12px; border-radius: 6px; background: var(--verde); margin: 34px 0; }
+.nomes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 60px; margin: 0; padding: 0; list-style: none; }
+.nomes li { font-size: 34px; }
+
+/* ---------- rodapé ---------- */
+#numero { position: absolute; right: 40px; bottom: 18px; font-size: 22px; color: var(--cinza); font-weight: 700; }
+#progresso { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--verde); transition: width .4s ease; }
+#palco.capa-ativa #numero { visibility: hidden; }
+
+/* ---------- itens (cores do exemplo) ---------- */
+.chip { display: inline-flex; align-items: center; padding: 2px 12px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 25px; line-height: 1.35; white-space: nowrap; }
+.chip.i0 { background: var(--i0); } .chip.i1 { background: var(--i1); } .chip.i2 { background: var(--i2); }
+.chip.i3 { background: var(--i3); } .chip.i4 { background: var(--i4); }
+
+/* ---------- tabelas ---------- */
+table.dados { border-collapse: collapse; font-size: 30px; }
+table.dados th, table.dados td { padding: 7px 16px; text-align: center; border-bottom: 3px solid var(--cinza-claro); }
+table.dados th { font-weight: 800; }
+table.dados td:first-child, table.dados th:first-child { text-align: left; font-weight: 800; }
+table.dados .zero { color: #B5BCC6; }
+table.dados tr.forte td { background: var(--verde-claro); font-weight: 800; }
+table.dados td.ok { color: var(--verde-escuro); font-weight: 800; }
+
+/* ---------- fórmula ---------- */
+.formula { display: flex; align-items: center; justify-content: center; gap: 28px; font-size: 48px; font-weight: 700; }
+.fracao { display: inline-flex; flex-direction: column; align-items: center; }
+.fracao > span { padding: 6px 18px; }
+.fracao > span:first-child { border-bottom: 5px solid var(--tinta); }
+.max { font-size: 56px; font-weight: 900; color: var(--verde-escuro); }
+
+/* ---------- cartões ---------- */
+.cartoes { display: grid; gap: 22px; }
+.cartao { border-radius: 20px; padding: 22px 30px; background: var(--cinza-fundo); border-left: 12px solid var(--verde); }
+.cartao h3 { margin: 0 0 6px; font-size: 34px; }
+.cartao p { margin: 0; font-size: 31px; }
+.cartao .regra { font-size: 33px; font-weight: 800; margin: 4px 0; }
+.ladrilhos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.ladrilho { background: var(--cinza-fundo); border-radius: 20px; padding: 22px 20px; text-align: center; }
+.ladrilho .grande { font-size: 76px; font-weight: 900; color: var(--verde-escuro); line-height: 1.05; }
+.ladrilho .rotulo { font-size: 27px; color: var(--cinza); margin-top: 6px; line-height: 1.25; }
+
+/* ---------- código ---------- */
+pre.codigo {
+  margin: 0; padding: 22px 28px; background: var(--cinza-fundo); border-left: 10px solid var(--verde); border-radius: 12px;
+  font-family: Consolas, "DejaVu Sans Mono", "Courier New", monospace; font-size: 25px; line-height: 1.38; overflow: hidden; white-space: pre;
+}
+.arquivo { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 22px; color: var(--cinza); margin: 0 0 6px; }
+.tk-k { color: #8A1A9B; font-weight: 700; } .tk-s { color: #0A6E31; } .tk-c { color: #6B7480; font-style: italic; }
+.tk-n { color: #B04A00; } .tk-f { color: #1F55B5; font-weight: 700; }
+
+/* ---------- pipeline ---------- */
+.fluxo { display: flex; align-items: stretch; }
+.etapa { flex: 1; background: var(--cinza-fundo); border-radius: 18px; padding: 34px 16px; text-align: center; }
+.etapa h3 { margin: 0 0 12px; font-size: 36px; }
+.etapa p { margin: 0; font-size: 29px; color: var(--cinza); line-height: 1.3; }
+.etapa.forte { background: var(--verde-claro); border: 4px solid var(--verde); }
+.seta { width: 46px; display: grid; place-items: center; font-size: 44px; color: var(--verde); font-weight: 900; }
+
+/* ---------- mapa dos arquivos ---------- */
+.arq { background: var(--cinza-fundo); border-radius: 16px; padding: 14px 20px; text-align: center; }
+.arq .nome-arq { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 27px; font-weight: 800; display: block; }
+.arq .papel { font-size: 25px; color: var(--cinza); line-height: 1.25; display: block; margin-top: 4px; }
+.arq.principal { background: var(--verde-claro); border: 4px solid var(--verde); }
+.arq.principal .nome-arq { font-size: 32px; }
+.liga { text-align: center; font-size: 26px; font-weight: 800; color: var(--verde-escuro); line-height: 1.2; margin: 6px 0; }
+
+/* ---------- blocos de pedidos e corredores ---------- */
+.lista { display: flex; flex-direction: column; gap: 12px; }
+.bloco {
+  border: 4px solid var(--cinza-claro); border-radius: 16px; padding: 8px 14px; background: #fff;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 70px;
+}
+.bloco .nome { font-size: 27px; font-weight: 800; min-width: 128px; }
+.bloco .total { margin-left: auto; font-size: 24px; color: var(--cinza); font-weight: 700; }
+.bloco.sel { border-color: var(--verde); background: var(--verde-claro); }
+.bloco.sel .nome::after { content: " ✔"; color: var(--verde-escuro); }
+.bloco.fora { opacity: .4; }
+.resultado { border-radius: 18px; padding: 16px 22px; text-align: center; background: var(--verde); color: #fff; font-size: 32px; font-weight: 800; }
+.resultado .valor { display: block; font-size: 72px; line-height: 1.05; }
+.resultado.cinza-fundo { background: var(--gulosa); }
+
+/* ---------- gráficos ---------- */
+svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+.legenda { display: flex; gap: 34px; font-size: 28px; align-items: center; }
+.legenda i { display: inline-block; width: 30px; height: 30px; border-radius: 6px; vertical-align: -5px; margin-right: 10px; }
+</style>
+</head>
+<body>
+<div id="palco">
+
+<!-- ======================= 1. CAPA ======================= -->
+<section class="slide capa">
+  <img class="logo-capa" src="img/logo-unipampa.png" alt="UNIPAMPA — Universidade Federal do Pampa">
+  <h1>Seleção de Pedidos em Ondas</h1>
+  <p class="sub">Desafio SBPO 2025 · Mercado Livre — <em>Wave Order Picking Problem</em></p>
+  <div class="faixa"></div>
+  <ul class="nomes">
+    <li>Fade Hassan Husein Kanaan</li>
+    <li>Gustavo Fernandes dos Anjos</li>
+    <li>Gabriel Ortiz</li>
+    <li>Leonardo Dorneles</li>
+    <li>Rodrigo Thoma da Silva</li>
+  </ul>
+</section>
+
+<!-- ======================= PARTE 1: O PROBLEMA ======================= -->
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>O cenário: um armazém</h2>
+  <div class="corpo">
+    <div class="coluna">
+      <ul class="topicos">
+        <li class="passo">Clientes compram → os pedidos esperam no <b>backlog</b></li>
+        <li class="passo">Buscar um pedido por vez = <b>muitas viagens</b></li>
+        <li class="passo">Solução: juntar pedidos em uma <b class="verde">onda</b> e coletar tudo junto</li>
+        <li class="passo"><b>Pergunta:</b> quais pedidos juntar e quais corredores visitar?</li>
+      </ul>
+    </div>
+    <div class="coluna" style="flex:.8">
+      <svg class="passo" viewBox="0 0 640 580" width="100%" role="img" aria-label="Planta de um armazém com estantes e corredores">
+        <rect x="0" y="0" width="640" height="580" rx="20" fill="#F3F5F7"/>
+        <rect x="170" y="50" width="80" height="420" fill="#E3F4EA"/>
+        <rect x="390" y="50" width="80" height="420" fill="#E3F4EA"/>
+        <g fill="#46505E">
+          <rect x="30" y="50" width="30" height="420" rx="4"/><rect x="140" y="50" width="30" height="420" rx="4"/>
+          <rect x="250" y="50" width="30" height="420" rx="4"/><rect x="360" y="50" width="30" height="420" rx="4"/>
+          <rect x="470" y="50" width="30" height="420" rx="4"/><rect x="580" y="50" width="30" height="420" rx="4"/>
+        </g>
+        <g>
+          <rect x="35" y="80" width="20" height="20" fill="#1F63C6"/><rect x="35" y="250" width="20" height="20" fill="#C25400"/>
+          <rect x="145" y="140" width="20" height="20" fill="#7E3AA8"/><rect x="145" y="360" width="20" height="20" fill="#1F63C6"/>
+          <rect x="255" y="110" width="20" height="20" fill="#B0124F"/><rect x="255" y="300" width="20" height="20" fill="#00796B"/>
+          <rect x="365" y="200" width="20" height="20" fill="#C25400"/><rect x="365" y="400" width="20" height="20" fill="#7E3AA8"/>
+          <rect x="475" y="90" width="20" height="20" fill="#00796B"/><rect x="475" y="330" width="20" height="20" fill="#B0124F"/>
+          <rect x="585" y="180" width="20" height="20" fill="#1F63C6"/><rect x="585" y="420" width="20" height="20" fill="#C25400"/>
+        </g>
+        <path d="M 20 525 H 210 V 85 M 210 525 H 430 V 85" fill="none" stroke="#019B45" stroke-width="8" stroke-dasharray="18 12" stroke-linecap="round"/>
+        <g font-size="28" font-weight="800" text-anchor="middle" fill="#14181F">
+          <text x="100" y="500">C0</text><text x="210" y="500">C1</text><text x="320" y="500">C2</text>
+          <text x="430" y="500">C3</text><text x="540" y="500">C4</text>
+        </g>
+        <text x="320" y="565" font-size="26" font-weight="700" text-anchor="middle" fill="#006B30">rota da onda: só os corredores C1 e C3</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>Os dados de uma instância (exemplo do enunciado)</h2>
+  <div style="display:flex;gap:60px">
+    <div class="passo">
+      <h3>Pedidos <span class="cinza" style="font-weight:600">— o que cada cliente quer</span></h3>
+      <table class="dados" id="tabela-pedidos"></table>
+    </div>
+    <div class="passo">
+      <h3>Corredores <span class="cinza" style="font-weight:600">— o estoque</span></h3>
+      <table class="dados" id="tabela-corredores"></table>
+    </div>
+  </div>
+  <div style="display:flex;gap:24px;margin-top:auto">
+    <div class="destaque passo" style="flex:1"><p style="margin:0;font-size:29px"><span class="chip i0">i0</span> … <span class="chip i4">i4</span> são os <b>itens</b> (produtos)</p></div>
+    <div class="destaque passo" style="flex:1"><p style="margin:0;font-size:29px"><b>LB = 5</b> (<em>lower bound</em>): a onda tem <b>no mínimo</b> 5 unidades</p></div>
+    <div class="destaque passo" style="flex:1"><p style="margin:0;font-size:29px"><b>UB = 12</b> (<em>upper bound</em>): a onda tem <b>no máximo</b> 12 unidades</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>O objetivo</h2>
+  <div class="corpo" style="flex-direction:column;gap:40px;justify-content:center">
+    <div class="formula passo">
+      <span class="max">maximizar</span>
+      <span class="fracao"><span>unidades coletadas na onda</span><span>corredores visitados</span></span>
+    </div>
+    <p class="centro passo" style="margin:0;font-size:44px"><b>Coletar muito, andando pouco.</b></p>
+    <div class="passo" style="display:flex;gap:40px;justify-content:center">
+      <div class="destaque" style="font-size:32px">Decisão 1: <b>O′</b> = pedidos que entram na onda</div>
+      <div class="destaque" style="font-size:32px">Decisão 2: <b>A′</b> = corredores visitados</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>As restrições</h2>
+  <div class="cartoes" style="grid-template-columns:1fr">
+    <div class="cartao passo">
+      <h3>(2) Onda mínima</h3>
+      <p class="regra">total de unidades da onda ≥ LB</p>
+      <p class="cinza">A onda não pode ser pequena demais.</p>
+    </div>
+    <div class="cartao passo">
+      <h3>(3) Onda máxima</h3>
+      <p class="regra">total de unidades da onda ≤ UB</p>
+      <p class="cinza">Nem grande demais: é o limite da operação.</p>
+    </div>
+    <div class="cartao passo">
+      <h3>(4) Estoque</h3>
+      <p class="regra">para cada item: unidades pedidas na onda ≤ unidades nos corredores visitados</p>
+      <p class="cinza">Tudo o que a onda pede precisa estar nos corredores que vamos visitar.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>A solução ótima do exemplo</h2>
+  <div style="display:grid;grid-template-columns:400px 420px 1fr;gap:34px;flex:1;min-height:0">
+    <div class="passo"><h3>Pedidos na onda</h3><div class="lista" id="otimo-pedidos"></div></div>
+    <div class="passo"><h3>Corredores visitados</h3><div class="lista" id="otimo-corredores"></div></div>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="passo">
+        <h3>Estoque confere?</h3>
+        <table class="dados" style="font-size:28px;width:100%">
+          <tr><th>Item</th><th>Onda pede</th><th>C1 + C3 têm</th><th></th></tr>
+          <tbody id="otimo-estoque"></tbody>
+        </table>
+      </div>
+      <div class="resultado passo">10 unidades ÷ 2 corredores<span class="valor">5,00</span></div>
+      <p class="passo centro" style="margin:0;font-size:28px">LB 5 ≤ <b>10</b> ≤ UB 12 ✔ · o pedido 3 fica de fora</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 1 · O problema</p>
+  <h2>Por que é difícil? E os datasets</h2>
+  <div class="corpo" style="gap:50px">
+    <div class="coluna" style="flex:.85">
+      <ul class="topicos">
+        <li class="passo">Cada pedido: <b>entra ou não</b>.<br>Cada corredor: <b>visita ou não</b>.</li>
+        <li class="passo">Maior instância: 68.064 pedidos e 483 corredores → <b>2<sup>68.547</sup></b> combinações</li>
+        <li class="passo">É uma <b>razão</b>: mais pedidos aumentam o numerador, mas podem exigir mais corredores</li>
+      </ul>
+    </div>
+    <div class="coluna passo">
+      <h3>Datasets do desafio</h3>
+      <p style="font-size:28px;margin:0 0 14px" class="cinza">Conjuntos de instâncias (armazéns reais) que o desafio disponibiliza para testar os algoritmos</p>
+      <table class="dados" style="font-size:27px;white-space:nowrap">
+        <tr><th></th><th>Instâncias</th><th>Pedidos</th><th>Uso no desafio</th></tr>
+        <tr><td>A</td><td>20</td><td>5 – 12.402</td><td>1ª fase (menores)</td></tr>
+        <tr><td>B</td><td>15</td><td>1.841 – 45.112</td><td>qualificação e final</td></tr>
+        <tr><td>X</td><td>15</td><td>1.949 – 68.064</td><td>final (era secreto)</td></tr>
+      </table>
+      <p style="font-size:30px;margin:18px 0 0">Regra: <b class="verde">até 10 minutos por instância</b></p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PARTE 2: ABORDAGEM ======================= -->
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Visão geral do programa</h2>
+  <div class="corpo" style="flex-direction:column;justify-content:center;gap:40px">
+    <div class="fluxo">
+      <div class="etapa passo"><h3>Ler</h3><p>arquivo da instância</p></div><div class="seta passo">›</div>
+      <div class="etapa passo"><h3>Pré-processar</h3><p>descarta o que nunca serve</p></div><div class="seta passo">›</div>
+      <div class="etapa passo"><h3>Gulosa</h3><p>primeira solução, em menos de 1 s</p></div><div class="seta passo">›</div>
+      <div class="etapa forte passo"><h3>GRASP</h3><p>repete a gulosa com sorteio + busca local</p></div><div class="seta passo">›</div>
+      <div class="etapa passo"><h3>Checker oficial</h3><p>só grava se for viável</p></div>
+    </div>
+    <p class="centro passo" style="font-size:34px;margin:0">Saída: um arquivo <span class="mono">.txt</span> por instância, no formato exigido pelo desafio</p>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Como o código está organizado</h2>
+  <div style="display:flex;flex-direction:column;flex:1;justify-content:center">
+    <div class="passo" style="display:flex;gap:18px;align-items:center;justify-content:center">
+      <div class="arq" style="flex:1.3"><span class="nome-arq">scripts/gerar_solucoes.py</span><span class="papel">para cada instância: resolve, valida e grava</span></div>
+      <div class="seta">›</div>
+      <div class="arq" style="flex:1"><span class="nome-arq">oficial/checker.py</span><span class="papel">aprova a solução</span></div>
+      <div class="seta">›</div>
+      <div class="arq" style="flex:1"><span class="nome-arq">solucoes/*.txt</span><span class="papel">50 arquivos entregues</span></div>
+    </div>
+    <div class="liga passo">↓ chama</div>
+    <div class="arq principal passo" style="align-self:center;width:760px"><span class="nome-arq">solvers/grasp.py</span><span class="papel">o algoritmo final: coordena as fases e guarda a melhor solução</span></div>
+    <div class="liga passo">↓ usa</div>
+    <div class="passo" style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
+      <div class="arq"><span class="nome-arq">preprocessamento.py</span><span class="papel">filtra pedidos e corredores</span></div>
+      <div class="arq"><span class="nome-arq">solvers/gulosa.py</span><span class="papel">a construção gulosa, repetida a cada sorteio</span></div>
+      <div class="arq"><span class="nome-arq">refinamento.py</span><span class="papel">completa a onda e tira corredores que sobram</span></div>
+      <div class="arq"><span class="nome-arq">busca_local.py</span><span class="papel">retira, acrescenta e troca corredores</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Ferramentas e o que é um “solver”</h2>
+  <div class="corpo">
+    <div class="coluna">
+      <ul class="topicos">
+        <li class="passo"><b>Python 3.11+</b>, ambiente gerenciado com <b>uv</b></li>
+        <li class="passo">Algoritmo só com a biblioteca padrão: <b>sem solver comercial</b></li>
+        <li class="passo"><b>pytest</b> (51 testes), <b>ruff</b> (estilo) e <b>mypy</b> (tipos)</li>
+        <li class="passo">Toda solução passa pelo <b>checker.py oficial</b></li>
+      </ul>
+    </div>
+    <div class="coluna">
+      <div class="cartao passo" style="margin-bottom:22px">
+        <h3>Solver de otimização</h3>
+        <p>CPLEX, Gurobi, HiGHS: resolvem um <b>modelo matemático</b> e provam que a solução é ótima. Podem demorar muito nas instâncias grandes.</p>
+      </div>
+      <div class="cartao passo">
+        <h3>No nosso código</h3>
+        <p><span class="mono">Solver</span> = qualquer <b>estratégia</b> que recebe uma instância e devolve uma solução: <span class="mono">GulosaPorCorredores</span> ou <span class="mono">Grasp</span>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Pré-processamento</h2>
+  <div class="corpo" style="gap:40px">
+    <div class="coluna" style="flex:.8">
+      <div class="cartao passo" style="margin-bottom:24px">
+        <h3>Descarta pedidos impossíveis</h3>
+        <p>Pedidos com mais unidades que o UB, ou que pedem mais de um item do que existe no armazém inteiro.</p>
+      </div>
+      <div class="cartao passo">
+        <h3>Descarta corredores inúteis</h3>
+        <p>Corredores sem nenhum item pedido: só aumentariam o denominador.</p>
+      </div>
+    </div>
+    <div class="coluna passo" style="flex:1.2">
+      <p class="arquivo">src/wave_picking/preprocessamento.py</p>
+<pre class="codigo" style="font-size:22px">def pedido_cabe_em_alguma_onda(
+        instancia, pedido, estoque):
+    # (3): sozinho já passa do UB?
+    unidades_pedido = instancia.unidades_pedido[pedido]
+    if unidades_pedido &gt; instancia.ub:
+        return False
+    # (4): o armazém inteiro tem estoque?
+    itens = instancia.pedidos[pedido]
+    return all(unidades &lt;= estoque.get(item, 0)
+               for item, unidades in itens.items())</pre>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Algoritmo guloso: como funciona</h2>
+  <div class="destaque passo" style="margin-bottom:26px">
+    <p style="margin:0;font-size:34px"><b>Guloso:</b> em cada passo faz a escolha que parece melhor agora e <b>nunca volta atrás</b>.</p>
+  </div>
+  <ol class="numerada">
+    <li class="passo">Calcula a <b>oferta útil</b> de cada corredor (quanto do estoque dele algum pedido usa) e <b>ordena uma vez só</b>, da maior para a menor</li>
+    <li class="passo">Abre o próximo corredor da lista</li>
+    <li class="passo">Para cada pedido, confere <b>item por item</b>: o estoque livre dos corredores abertos cobre cada item? A onda continua ≤ UB? Se sim, o pedido entra e <b>consome</b> esse estoque</li>
+    <li class="passo">Calcula unidades ÷ corredores e guarda o melhor passo</li>
+    <li class="passo">Para quando nem uma onda cheia (UB unidades) com um corredor a mais superaria o melhor</li>
+  </ol>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>A gulosa no exemplo</h2>
+  <div class="corpo" style="gap:44px">
+    <div style="flex:0 0 330px" class="passo">
+      <h3>1. Ordem fixa</h3>
+      <table class="dados" style="font-size:28px">
+        <tr><th>Corredor</th><th>Oferta útil</th></tr>
+        <tr><td>C1</td><td>6</td></tr><tr><td>C4</td><td>6</td></tr><tr><td>C0</td><td>5</td></tr>
+        <tr><td>C2</td><td>5</td></tr><tr><td>C3</td><td>5</td></tr>
+      </table>
+      <p style="font-size:24px;margin:12px 0 0" class="cinza">Empate: vence o menor índice</p>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:14px">
+      <h3 class="passo" style="margin:0">2. Abre um corredor por vez</h3>
+      <table class="dados" style="font-size:28px;width:100%">
+        <tr class="passo"><th>Abre</th><th>Entram</th><th>Por quê</th><th>Unid.</th><th>Razão</th></tr>
+        <tr class="passo"><td>C1</td><td>P4</td><td style="text-align:left">P0 precisa de 3 <span class="chip i0">i0</span>, só há 2</td><td>1</td><td>&lt; LB</td></tr>
+        <tr class="passo"><td>C4</td><td>P1, P2</td><td style="text-align:left">chegou <span class="chip i3">i3</span> e mais <span class="chip i4">i4</span></td><td>6</td><td>3,00</td></tr>
+        <tr class="passo forte"><td>C0</td><td>P0</td><td style="text-align:left">agora há 4 <span class="chip i0">i0</span></td><td>10</td><td>3,33</td></tr>
+      </table>
+      <p class="passo" style="font-size:27px;margin:0">P3 nunca entra: o único <span class="chip i3">i3</span> aberto já foi para o P1.<br><b>Para:</b> com 4 corredores, no máximo 12 ÷ 4 = 3,00 &lt; 3,33.</p>
+      <div style="display:flex;gap:20px;margin-top:auto" class="passo">
+        <div class="resultado cinza-fundo" style="flex:1">Gulosa<span class="valor">3,33</span></div>
+        <div class="resultado" style="flex:1">Ótimo<span class="valor">5,00</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>O código: um pedido entra?</h2>
+  <p class="arquivo passo">src/wave_picking/solvers/gulosa.py · _ConstrucaoIncremental._tentar_adicionar</p>
+<pre class="codigo passo" style="font-size:31px">unidades_pedido = self._instancia.unidades_pedido[pedido]
+# restrição (3): ainda cabe no UB?
+if self.unidades + unidades_pedido &gt; self._instancia.ub:
+    return
+# restrição (4): há estoque livre de CADA item?
+itens = self._instancia.pedidos[pedido]
+if any(unidades &gt; self._estoque_livre[item]
+       for item, unidades in itens.items()):
+    return
+for item, unidades in itens.items():
+    self._estoque_livre[item] -= unidades     # consome o estoque
+self.pedidos_adicionados.append(pedido)
+self.unidades += unidades_pedido</pre>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>GRASP: melhorando a gulosa</h2>
+  <div class="corpo">
+    <div class="coluna">
+      <p class="passo" style="font-size:36px;margin:0 0 20px"><b class="verde">G</b>reedy <b class="verde">R</b>andomized <b class="verde">A</b>daptive <b class="verde">S</b>earch <b class="verde">P</b>rocedure <span class="cinza" style="font-size:26px">(Feo &amp; Resende, 1995)</span></p>
+      <ul class="topicos">
+        <li class="passo">Problema da gulosa: a <b>ordem fixa</b>. Uma escolha ruim no início nunca é desfeita</li>
+        <li class="passo">GRASP: <b>sorteia uma nova ordem</b>, roda a mesma gulosa, compara com a melhor</li>
+        <li class="passo">Repete centenas de vezes; depois melhora a vencedora com <b>busca local</b></li>
+      </ul>
+    </div>
+    <div class="coluna passo" style="flex:.7">
+      <svg viewBox="0 0 560 560" width="100%" role="img" aria-label="Ciclo do GRASP">
+        <defs><marker id="ponta" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#019B45"/></marker></defs>
+        <path d="M 280 120 A 190 190 0 0 1 450 380" fill="none" stroke="#019B45" stroke-width="10" marker-end="url(#ponta)"/>
+        <path d="M 400 455 A 190 190 0 0 1 160 455" fill="none" stroke="#019B45" stroke-width="10" marker-end="url(#ponta)"/>
+        <path d="M 110 380 A 190 190 0 0 1 250 120" fill="none" stroke="#019B45" stroke-width="10" marker-end="url(#ponta)"/>
+        <g font-weight="800" text-anchor="middle">
+          <rect x="130" y="40" width="300" height="90" rx="18" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/>
+          <text x="280" y="80" font-size="28">Sorteia a ordem</text><text x="280" y="114" font-size="26">dos corredores</text>
+          <rect x="330" y="380" width="220" height="90" rx="18" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/>
+          <text x="440" y="420" font-size="28">Roda a</text><text x="440" y="454" font-size="28">gulosa</text>
+          <rect x="10" y="380" width="220" height="90" rx="18" fill="#E3F4EA" stroke="#019B45" stroke-width="4"/>
+          <text x="120" y="420" font-size="28">Guarda a</text><text x="120" y="454" font-size="28">melhor</text>
+        </g>
+        <text x="280" y="300" font-size="30" font-weight="800" text-anchor="middle" fill="#46505E">repete</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Fase 1: sortear a ordem</h2>
+  <div class="corpo" style="gap:44px">
+    <div class="coluna" style="justify-content:flex-start">
+      <div class="destaque passo" style="margin-bottom:20px">
+        <p style="margin:0;font-size:29px" class="mono"><b>chave = oferta × (1 − α·sorteio)</b></p>
+        <p style="margin:6px 0 0;font-size:26px">α entre 0,1 e 0,5 · sorteio entre 0 e 1 · <b>no início de cada repetição</b></p>
+      </div>
+      <table class="dados passo" style="font-size:28px">
+        <tr><th>Corredor</th><th>Oferta</th><th>Sorteio</th><th>Chave (α = 0,3)</th></tr>
+        <tr class="forte"><td>C1</td><td>6</td><td>0,10</td><td>5,82</td></tr>
+        <tr class="forte"><td>C3</td><td>5</td><td>0,06</td><td>4,91</td></tr>
+        <tr><td>C4</td><td>6</td><td>0,90</td><td>4,38</td></tr>
+        <tr><td>C0</td><td>5</td><td>0,50</td><td>4,25</td></tr>
+        <tr><td>C2</td><td>5</td><td>0,80</td><td>3,80</td></tr>
+      </table>
+    </div>
+    <div class="coluna" style="justify-content:flex-start;gap:14px">
+      <h3 class="passo" style="margin:0">Mesma gulosa, nova ordem</h3>
+      <table class="dados" style="font-size:28px;width:100%">
+        <tr class="passo"><th>Abre</th><th>Entram</th><th>Unid.</th><th>Razão</th></tr>
+        <tr class="passo"><td>C1</td><td>P4</td><td>1</td><td>&lt; LB</td></tr>
+        <tr class="passo forte"><td>C3</td><td>P0, P1, P2</td><td>10</td><td>5,00</td></tr>
+      </table>
+      <p class="passo" style="font-size:27px;margin:0"><b>Para:</b> com 3 corredores, no máximo 12 ÷ 3 = 4,00 &lt; 5,00.</p>
+      <div class="resultado passo" style="margin-top:auto">Chegou ao ótimo<span class="valor">5,00</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Fase 2: busca local</h2>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px">
+    <div class="cartao passo"><h3>Retirar um corredor</h3><p class="mono" style="font-size:27px">{1, 4, 0} → {1, 4}</p></div>
+    <div class="cartao passo"><h3>Acrescentar um</h3><p class="mono" style="font-size:27px">{1, 4, 0} → {1, 4, 0, 3}</p></div>
+    <div class="cartao passo"><h3>Trocar um por outro</h3><p class="mono" style="font-size:27px">{1, 4, 0} → {1, 3, 0}</p></div>
+  </div>
+  <p class="passo" style="font-size:30px;margin:20px 0 0">Para cada mudança: reescolhe os pedidos e calcula a razão. Aceita a <b>primeira que melhora</b>; quando nenhuma melhora, é um <b>ótimo local</b> e recomeça de outra ordem sorteada.</p>
+  <svg class="passo" viewBox="0 0 1440 330" style="width:100%;flex:1;min-height:0" role="img" aria-label="Relevo com ótimo local e ótimo global">
+    <defs><marker id="ponta2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#14181F"/></marker></defs>
+    <path d="M 40 320 C 200 320 260 190 380 160 C 470 140 520 210 610 230 C 720 260 780 70 960 55 C 1120 42 1200 220 1400 290 L 1400 330 L 40 330 Z" fill="#E3F4EA"/>
+    <path d="M 40 320 C 200 320 260 190 380 160 C 470 140 520 210 610 230 C 720 260 780 70 960 55 C 1120 42 1200 220 1400 290" fill="none" stroke="#019B45" stroke-width="8"/>
+    <circle cx="255" cy="234" r="16" fill="#8A94A3"/><text x="225" y="205" font-size="28" font-weight="800" text-anchor="end">gulosa: 3,33</text>
+    <path d="M 270 222 L 352 172" stroke="#14181F" stroke-width="6" marker-end="url(#ponta2)"/>
+    <circle cx="380" cy="160" r="18" fill="#C62828"/><text x="380" y="110" font-size="28" font-weight="800" text-anchor="middle">busca local trava: 3,67</text>
+    <circle cx="960" cy="55" r="20" fill="#019B45"/><text x="960" y="26" font-size="30" font-weight="800" text-anchor="middle" fill="#006B30">outra ordem sorteada: 5,00</text>
+  </svg>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>O código do GRASP</h2>
+  <p class="arquivo passo">src/wave_picking/solvers/grasp.py · Grasp.resolver — <b>construir</b> usa gulosa.py; <b>busca</b> vem de busca_local.py</p>
+<pre class="codigo passo" style="font-size:26px"># Fase 1: a primeira construção é a gulosa original (nunca ficamos pior)
+melhor.considerar(contexto.construir(contexto.ordem_gulosa, repeticao=0))
+while self._continuar(melhor, prazo):
+    ordem = contexto.ordem_aleatorizada(gerador.choice(ALFAS), gerador)
+    melhor.considerar(contexto.construir(ordem, repeticao))
+    repeticao += 1
+
+# Fase 2: busca local, recomeçando de novas ordens sorteadas
+melhor.renovar_paciencia()
+partida = melhor.solucao
+while self._continuar(melhor, prazo):
+    melhor.considerar(busca.melhorar(partida, prazo))
+    ordem = contexto.ordem_aleatorizada(gerador.choice(ALFAS), gerador)
+    partida = contexto.construir(ordem, repeticao)
+    repeticao += 1
+return melhor.solucao</pre>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 2 · Abordagem</p>
+  <h2>Quando parar?</h2>
+  <div class="corpo">
+    <div class="coluna">
+      <ul class="topicos">
+        <li class="passo"><b>Paciência:</b> cada fase para após <b>10 s sem melhorar</b></li>
+        <li class="passo"><b>Teto:</b> 570 s, abaixo dos 10 min do desafio</li>
+        <li class="passo">Os 10 minutos são um <b>limite</b>, não uma meta</li>
+      </ul>
+    </div>
+    <div class="coluna passo">
+      <table class="dados" style="font-size:30px">
+        <tr><th>Versão</th><th>Tempo médio</th><th>Pior caso</th><th>% da referência</th></tr>
+        <tr><td>Gulosa</td><td>&lt; 1 s</td><td>&lt; 1 s</td><td>91,9%</td></tr>
+        <tr class="forte"><td>GRASP (10 s)</td><td>37 s</td><td>106 s</td><td>98,8%</td></tr>
+        <tr><td>GRASP (30 s)</td><td>88 s</td><td>174 s</td><td>98,8%</td></tr>
+      </table>
+      <p style="font-size:30px;margin-top:22px">Esperar 3× mais <b>não melhorou</b>: ficamos com 10 s.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PARTE 3: RESULTADOS ======================= -->
+<section class="slide">
+  <p class="secao">Parte 3 · Resultados</p>
+  <h2>Como comparamos com o desafio</h2>
+  <div class="corpo">
+    <div class="coluna">
+      <ul class="topicos">
+        <li class="passo"><b>Referência:</b> o melhor valor que <b>todas as equipes</b> da competição conseguiram em cada instância</li>
+        <li class="passo"><b>% = nosso valor ÷ referência</b><br>100% = empatamos com o melhor</li>
+        <li class="passo">Solução inviável = 0%</li>
+      </ul>
+    </div>
+    <div class="coluna passo">
+      <table class="dados" style="font-size:30px">
+        <tr><th>Instância</th><th>Nosso</th><th>Referência</th><th>%</th></tr>
+        <tr><td>a/0020</td><td>5,00</td><td>5,00</td><td class="ok">100%</td></tr>
+        <tr><td>b/0001</td><td>631,50</td><td>631,50</td><td class="ok">100%</td></tr>
+        <tr><td>x/0010</td><td>921,89</td><td>964,62</td><td>95,6%</td></tr>
+      </table>
+      <p style="font-size:28px;margin-top:22px" class="cinza">Depois tiramos a média das instâncias de cada dataset.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 3 · Resultados</p>
+  <h2>Resultados: 50 instâncias</h2>
+  <div class="ladrilhos passo" id="ladrilhos-gerais" style="margin-bottom:30px"></div>
+  <table class="dados passo" id="tabela-resumo" style="font-size:32px;width:100%"></table>
+</section>
+
+<section class="slide">
+  <p class="secao">Parte 3 · Resultados</p>
+  <h2>Resultado em cada instância</h2>
+  <div class="legenda passo" style="margin-bottom:8px">
+    <span><i style="background:var(--gulosa)"></i>Gulosa</span>
+    <span><i style="background:var(--verde)"></i>GRASP</span>
+    <span>★ = igual à referência</span>
+  </div>
+  <svg id="grafico-instancias" class="passo" viewBox="0 0 1440 600" style="flex:1;width:100%;min-height:0"></svg>
+</section>
+
+<section class="slide">
+  <p class="secao">Conclusão</p>
+  <h2>Conclusão</h2>
+  <div class="corpo" style="flex-direction:column;justify-content:center">
+    <ul class="topicos">
+      <li class="passo">50 de 50 soluções <b>viáveis</b> no checker oficial</li>
+      <li class="passo"><b>98,8%</b> da referência do desafio, em média (a gulosa sozinha: 91,9%)</li>
+      <li class="passo"><b>18</b> das 50 instâncias iguais à referência</li>
+      <li class="passo">Cerca de <b>37 s</b> por instância, bem abaixo dos 10 min</li>
+      <li class="passo">Método simples de explicar: <b>gulosa + GRASP + busca local</b></li>
+    </ul>
+  </div>
+</section>
+
+<section class="slide capa">
+  <img class="logo-capa" src="img/logo-unipampa.png" alt="UNIPAMPA">
+  <h1>Agradecemos a atenção!</h1>
+  <div class="faixa"></div>
+  <ul class="nomes">
+    <li>Fade Hassan Husein Kanaan</li>
+    <li>Gustavo Fernandes dos Anjos</li>
+    <li>Gabriel Ortiz</li>
+    <li>Leonardo Dorneles</li>
+    <li>Rodrigo Thoma da Silva</li>
+  </ul>
+</section>
+
+<span id="numero"></span>
+<div id="progresso"></div>
+</div>
+
+<script>
+"use strict";
+
+/* ====================== dados ====================== */
+// Exemplo da Seção 3 do enunciado (instância a/0020)
+const EXEMPLO = {
+  pedidos: [{0: 3, 2: 1}, {1: 1, 3: 1}, {2: 1, 4: 2}, {0: 1, 2: 2, 3: 1, 4: 1}, {1: 1}],
+  corredores: [{0: 2, 1: 1, 2: 1, 4: 1}, {0: 2, 1: 1, 2: 2, 4: 1}, {1: 2, 3: 1, 4: 2}, {0: 2, 1: 1, 3: 1, 4: 1}, {1: 1, 2: 2, 3: 1, 4: 2}],
+  lb: 5, ub: 12,
+  otimo: {pedidos: [0, 1, 2, 4], corredores: [1, 3]},
+};
+// Por instância: referência do desafio (ref), gulosa, GRASP (paciência 10 s), tempo (s), pedidos (o), corredores (a)
+const RESULTADOS = [{"d":"a","i":1,"ref":15.0,"gul":15.0,"grasp":15.0,"t":20.2,"o":61,"a":116},{"d":"a","i":2,"ref":2.0,"gul":2.0,"grasp":2.0,"t":20.2,"o":7,"a":33},{"d":"a","i":3,"ref":12.0,"gul":7.5,"grasp":12.0,"t":21.9,"o":82,"a":124},{"d":"a","i":4,"ref":3.5,"gul":3.5,"grasp":3.5,"t":20.2,"o":16,"a":91},{"d":"a","i":5,"ref":177.875,"gul":149.08,"grasp":176.75,"t":30.1,"o":2625,"a":161},{"d":"a","i":6,"ref":691.0,"gul":685.0,"grasp":691.0,"t":20.4,"o":10341,"a":184},{"d":"a","i":7,"ref":392.25,"gul":371.25,"grasp":387.75,"t":28.4,"o":8320,"a":180},{"d":"a","i":8,"ref":162.94117647058823,"gul":142.0,"grasp":159.05882352941177,"t":40.1,"o":2185,"a":168},{"d":"a","i":9,"ref":4.416666666666667,"gul":3.2,"grasp":4.176470588235294,"t":25.2,"o":70,"a":304},{"d":"a","i":10,"ref":17.112244897959183,"gul":12.543478260869565,"grasp":16.247311827956988,"t":62.2,"o":1602,"a":383},{"d":"a","i":11,"ref":16.85,"gul":10.785714285714286,"grasp":15.772727272727273,"t":87.2,"o":1029,"a":375},{"d":"a","i":12,"ref":11.25,"gul":11.25,"grasp":11.25,"t":20.2,"o":133,"a":342},{"d":"a","i":13,"ref":117.38461538461539,"gul":104.06666666666666,"grasp":112.57142857142857,"t":33.4,"o":8375,"a":413},{"d":"a","i":14,"ref":181.63636363636363,"gul":177.1818181818182,"grasp":181.0,"t":45.0,"o":12402,"a":413},{"d":"a","i":15,"ref":149.33333333333334,"gul":148.0,"grasp":149.33333333333334,"t":21.3,"o":7367,"a":402},{"d":"a","i":16,"ref":85.0,"gul":85.0,"grasp":85.0,"t":20.2,"o":1108,"a":88},{"d":"a","i":17,"ref":36.5,"gul":36.5,"grasp":36.5,"t":20.2,"o":417,"a":83},{"d":"a","i":18,"ref":117.2,"gul":115.0,"grasp":117.0,"t":23.0,"o":2682,"a":90},{"d":"a","i":19,"ref":202.0,"gul":202.0,"grasp":202.0,"t":20.2,"o":2257,"a":134},{"d":"a","i":20,"ref":5.0,"gul":3.3333333333333335,"grasp":5.0,"t":20.1,"o":5,"a":5},{"d":"b","i":1,"ref":631.5,"gul":630.0,"grasp":631.5,"t":22.2,"o":11321,"a":185},{"d":"b","i":2,"ref":180.63636363636363,"gul":172.25,"grasp":179.0,"t":26.5,"o":2162,"a":165},{"d":"b","i":3,"ref":149.6,"gul":136.3846153846154,"grasp":149.6,"t":22.2,"o":2070,"a":164},{"d":"b","i":4,"ref":155.94117647058823,"gul":147.3684210526316,"grasp":155.16666666666666,"t":33.2,"o":2448,"a":163},{"d":"b","i":5,"ref":368.0,"gul":339.6666666666667,"grasp":368.0,"t":24.3,"o":6468,"a":179},{"d":"b","i":6,"ref":84.02777777777777,"gul":78.37931034482759,"grasp":82.61290322580645,"t":35.2,"o":1857,"a":165},{"d":"b","i":7,"ref":108.0,"gul":108.0,"grasp":108.0,"t":20.2,"o":1841,"a":165},{"d":"b","i":8,"ref":227.1,"gul":194.91666666666666,"grasp":225.0,"t":35.5,"o":12334,"a":398},{"d":"b","i":9,"ref":82.5,"gul":71.1875,"grasp":81.57142857142857,"t":42.3,"o":5581,"a":417},{"d":"b","i":10,"ref":444.0,"gul":441.6666666666667,"grasp":444.0,"t":20.7,"o":14952,"a":482},{"d":"b","i":11,"ref":898.8,"gul":879.2,"grasp":891.5,"t":74.2,"o":45112,"a":482},{"d":"b","i":12,"ref":567.6363636363636,"gul":528.5,"grasp":565.5454545454545,"t":106.1,"o":28263,"a":483},{"d":"b","i":13,"ref":757.0,"gul":712.3,"grasp":751.1111111111111,"t":43.8,"o":38214,"a":483},{"d":"b","i":14,"ref":885.1666666666666,"gul":860.6666666666666,"grasp":875.0,"t":46.0,"o":38202,"a":483},{"d":"b","i":15,"ref":166.14285714285714,"gul":139.0,"grasp":161.66666666666666,"t":69.7,"o":11541,"a":398},{"d":"x","i":1,"ref":70.84848484848484,"gul":57.8,"grasp":68.45454545454545,"t":67.9,"o":1949,"a":164},{"d":"x","i":2,"ref":217.66666666666666,"gul":170.33333333333334,"grasp":217.66666666666666,"t":32.5,"o":2942,"a":168},{"d":"x","i":3,"ref":667.6666666666666,"gul":664.0,"grasp":667.3333333333334,"t":22.7,"o":11330,"a":180},{"d":"x","i":4,"ref":202.75,"gul":180.5,"grasp":194.25,"t":27.1,"o":2732,"a":172},{"d":"x","i":5,"ref":628.6666666666666,"gul":627.0,"grasp":628.6666666666666,"t":20.9,"o":11024,"a":182},{"d":"x","i":6,"ref":191.85714285714286,"gul":177.75,"grasp":188.14285714285714,"t":39.6,"o":2704,"a":168},{"d":"x","i":7,"ref":115.15384615384616,"gul":107.28571428571429,"grasp":113.0,"t":40.9,"o":8725,"a":418},{"d":"x","i":8,"ref":438.22222222222223,"gul":411.6,"grasp":420.1,"t":80.7,"o":20364,"a":482},{"d":"x","i":9,"ref":819.875,"gul":800.0,"grasp":812.125,"t":54.7,"o":39701,"a":483},{"d":"x","i":10,"ref":964.625,"gul":910.5555555555555,"grasp":921.8888888888889,"t":39.6,"o":44193,"a":482},{"d":"x","i":11,"ref":1060.0,"gul":1045.5,"grasp":1056.5,"t":22.5,"o":38657,"a":483},{"d":"x","i":12,"ref":1339.6666666666667,"gul":1321.0,"grasp":1335.6666666666667,"t":42.1,"o":52322,"a":483},{"d":"x","i":13,"ref":1060.7142857142858,"gul":1046.4285714285713,"grasp":1054.4285714285713,"t":75.1,"o":49992,"a":483},{"d":"x","i":14,"ref":1633.6666666666667,"gul":1607.6666666666667,"grasp":1625.6666666666667,"t":35.1,"o":68064,"a":483},{"d":"x","i":15,"ref":263.90909090909093,"gul":242.55555555555554,"grasp":258.8,"t":30.1,"o":2839,"a":171}];
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const TOLERANCIA = 1e-6;
+const ATRASO_INICIAL_MS = 250;
+const INTERVALO_REVELACAO_MS = 200;
+const num = (v, casas = 2) => v.toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas});
+const pct = (v, casas = 1) => num(100 * v, casas) + "%";
+const unidades = (mapa) => Object.values(mapa).reduce((s, q) => s + q, 0);
+const chip = (item, qtd) => `<span class="chip i${item}">i${item}${qtd === undefined ? "" : " ×" + qtd}</span>`;
+const razao = (r, campo) => r[campo] / r.ref;
+const media = (lista) => lista.reduce((s, v) => s + v, 0) / lista.length;
+const igualReferencia = (r) => r.grasp >= r.ref - TOLERANCIA;
+function el(tag, attrs = {}, texto) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+/* ====================== navegação ====================== */
+const palco = document.getElementById("palco");
+const slides = [...document.querySelectorAll(".slide")];
+let atual = 0;
+
+// Ao entrar no slide, os elementos .passo aparecem em sequência (atraso crescente).
+slides.forEach((s) => s.querySelectorAll(".passo").forEach((p, k) =>
+  p.style.setProperty("--atraso", `${ATRASO_INICIAL_MS + k * INTERVALO_REVELACAO_MS}ms`)));
+
+function ajustarEscala() {
+  const escala = Math.min(innerWidth / 1600, innerHeight / 900);
+  palco.style.transform = `translate(-50%, -50%) scale(${escala})`;
+}
+function mostrar(indice) {
+  atual = Math.max(0, Math.min(slides.length - 1, indice));
+  slides.forEach((s, i) => { s.classList.toggle("ativo", i === atual); s.classList.toggle("passado", i < atual); });
+  palco.classList.toggle("capa-ativa", slides[atual].classList.contains("capa"));
+  document.getElementById("numero").textContent = `${atual + 1} / ${slides.length}`;
+  document.getElementById("progresso").style.width = `${(100 * (atual + 1)) / slides.length}%`;
+  history.replaceState(null, "", `#${atual + 1}`);
+}
+function telaCheia() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+}
+document.addEventListener("keydown", (e) => {
+  if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); mostrar(atual + 1); }
+  else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); mostrar(atual - 1); }
+  else if (e.key === "Home") mostrar(0);
+  else if (e.key === "End") mostrar(slides.length - 1);
+  else if (e.key === "f" || e.key === "F") telaCheia();
+});
+addEventListener("resize", ajustarEscala);
+
+/* ====================== destaque de código ====================== */
+const PALAVRAS = /^(def|return|for|in|if|while|not|and|or|class|None|True|False|with|yield|break|continue|lambda|is|else|elif|import|from|as|any|all)$/;
+function escapar(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function destacar(codigo) {
+  const padrao = /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b(\s*\()?/gm;
+  let saida = "", ultimo = 0, m;
+  while ((m = padrao.exec(codigo))) {
+    saida += escapar(codigo.slice(ultimo, m.index));
+    if (m[1]) saida += `<span class="tk-c">${escapar(m[1])}</span>`;
+    else if (m[2]) saida += `<span class="tk-s">${escapar(m[2])}</span>`;
+    else if (m[3]) saida += `<span class="tk-n">${m[3]}</span>`;
+    else if (PALAVRAS.test(m[4])) saida += `<span class="tk-k">${m[4]}</span>${m[5] || ""}`;
+    else if (m[5]) saida += `<span class="tk-f">${m[4]}</span>${m[5]}`;
+    else saida += m[4];
+    ultimo = padrao.lastIndex;
+  }
+  return saida + escapar(codigo.slice(ultimo));
+}
+document.querySelectorAll("pre.codigo").forEach((pre) => { pre.innerHTML = destacar(pre.textContent); });
+
+/* ====================== exemplo do enunciado ====================== */
+function tabelaExemplo(id, linhas, rotulo, comTotal) {
+  let html = `<tr><th>${rotulo}</th>${[0, 1, 2, 3, 4].map((i) => `<th>${chip(i)}</th>`).join("")}${comTotal ? "<th>Total</th>" : ""}</tr>`;
+  linhas.forEach((mapa, k) => {
+    html += `<tr><td>${k}</td>${[0, 1, 2, 3, 4].map((i) => `<td class="${mapa[i] ? "" : "zero"}">${mapa[i] || 0}</td>`).join("")}`;
+    html += comTotal ? `<td><b>${unidades(mapa)}</b></td></tr>` : "</tr>";
+  });
+  document.getElementById(id).innerHTML = html;
+}
+tabelaExemplo("tabela-pedidos", EXEMPLO.pedidos, "Pedido", true);
+tabelaExemplo("tabela-corredores", EXEMPLO.corredores, "Corredor", false);
+
+function montarOtimo() {
+  const bloco = (rotulo, mapa, escolhido, comTotal) => {
+    const chips = Object.entries(mapa).map(([i, q]) => chip(i, q)).join("");
+    const total = comTotal ? `<span class="total">${unidades(mapa)} un.</span>` : "";
+    return `<div class="bloco ${escolhido ? "sel" : "fora"}"><span class="nome">${rotulo}</span>${chips}${total}</div>`;
+  };
+  const {pedidos, corredores, otimo} = EXEMPLO;
+  document.getElementById("otimo-pedidos").innerHTML =
+    pedidos.map((p, o) => bloco(`Pedido ${o}`, p, otimo.pedidos.includes(o), true)).join("");
+  document.getElementById("otimo-corredores").innerHTML =
+    corredores.map((c, a) => bloco(`Corredor ${a}`, c, otimo.corredores.includes(a), false)).join("");
+  let linhas = "";
+  for (let i = 0; i < 5; i++) {
+    const pede = otimo.pedidos.reduce((s, o) => s + (pedidos[o][i] || 0), 0);
+    const tem = otimo.corredores.reduce((s, a) => s + (corredores[a][i] || 0), 0);
+    linhas += `<tr><td>${chip(i)}</td><td>${pede}</td><td>${tem}</td><td class="${pede <= tem ? "ok" : "erro"}">${pede <= tem ? "✔" : "✘"}</td></tr>`;
+  }
+  document.getElementById("otimo-estoque").innerHTML = linhas;
+}
+montarOtimo();
+
+/* ====================== resultados ====================== */
+const DATASETS = [["A", "a"], ["B", "b"], ["X", "x"]];
+function montarResumo() {
+  const empates = RESULTADOS.filter(igualReferencia).length;
+  document.getElementById("ladrilhos-gerais").innerHTML = [
+    ["50/50", "soluções viáveis no checker oficial"],
+    [pct(media(RESULTADOS.map((r) => razao(r, "grasp")))), "da referência, em média"],
+    [String(empates), "instâncias iguais à referência"],
+    [num(media(RESULTADOS.map((r) => r.t)), 0) + " s", "tempo médio por instância"],
+  ].map(([g, r]) => `<div class="ladrilho"><div class="grande">${g}</div><div class="rotulo">${r}</div></div>`).join("");
+
+  const linha = (rotulo, lista, forte) =>
+    `<tr class="${forte ? "forte" : ""}"><td>${rotulo}</td><td>${lista.length}</td><td>${pct(media(lista.map((r) => razao(r, "gul"))))}</td>` +
+    `<td class="ok">${pct(media(lista.map((r) => razao(r, "grasp"))))}</td><td>${lista.filter(igualReferencia).length}</td></tr>`;
+  document.getElementById("tabela-resumo").innerHTML =
+    "<tr><th>Dataset</th><th>Instâncias</th><th>Gulosa</th><th>GRASP</th><th>Iguais à referência</th></tr>" +
+    DATASETS.map(([rotulo, ds]) => linha(rotulo, RESULTADOS.filter((r) => r.d === ds), false)).join("") +
+    linha("Todos", RESULTADOS, true);
+}
+function montarGraficoInstancias() {
+  const svg = document.getElementById("grafico-instancias");
+  const minimo = 0.6, base = 500, altura = 440, x0 = 90, espacoGrupo = 50;
+  const largura = (1440 - x0 - 10 - espacoGrupo * (DATASETS.length - 1)) / RESULTADOS.length;
+  const y = (v) => base - ((Math.max(minimo, v) - minimo) / (1 - minimo)) * altura;
+  for (let v = minimo; v <= 1 + TOLERANCIA; v += 0.1) {
+    svg.appendChild(el("line", {x1: x0 - 10, x2: 1435, y1: y(v), y2: y(v), stroke: "#E3E7EC", "stroke-width": 2}));
+    svg.appendChild(el("text", {x: x0 - 18, y: y(v) + 9, "font-size": 26, "text-anchor": "end", fill: "#46505E"}, pct(v, 0)));
+  }
+  let x = x0;
+  DATASETS.forEach(([rotulo, ds], g) => {
+    const linhas = RESULTADOS.filter((r) => r.d === ds);
+    const inicio = x;
+    for (const r of linhas) {
+      const barra = largura * 0.4;
+      svg.appendChild(el("rect", {x: x + largura * 0.08, y: y(razao(r, "gul")), width: barra, height: base - y(razao(r, "gul")), fill: "#8A94A3", rx: 3}));
+      svg.appendChild(el("rect", {x: x + largura * 0.5, y: y(razao(r, "grasp")), width: barra, height: base - y(razao(r, "grasp")), fill: "#019B45", rx: 3}));
+      if (igualReferencia(r)) svg.appendChild(el("text", {x: x + largura * 0.7, y: y(1) - 8, "font-size": 22, "text-anchor": "middle", fill: "#006B30"}, "★"));
+      x += largura;
+    }
+    svg.appendChild(el("text", {x: (inicio + x) / 2, y: base + 50, "font-size": 32, "font-weight": 800, "text-anchor": "middle"}, `Dataset ${rotulo}`));
+    svg.appendChild(el("text", {x: (inicio + x) / 2, y: base + 86, "font-size": 26, "text-anchor": "middle", fill: "#46505E"},
+      `GRASP: ${pct(media(linhas.map((r) => razao(r, "grasp"))))} em média`));
+    if (g < DATASETS.length - 1) {
+      svg.appendChild(el("line", {x1: x + espacoGrupo / 2, x2: x + espacoGrupo / 2, y1: 20, y2: base + 90, stroke: "#C9CFD6", "stroke-width": 3, "stroke-dasharray": "8 8"}));
+      x += espacoGrupo;
+    }
+  });
+}
+montarResumo();
+montarGraficoInstancias();
+
+/* ====================== início ====================== */
+ajustarEscala();
+mostrar((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
