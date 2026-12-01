@@ -131,6 +131,12 @@ encontra nada melhor que o GRASP. Com os corredores fixos, ou com poucos corredo
 candidatos, o problema fica pequeno e ele resolve em segundos. Por isso usamos o HiGHS
 em pedaços, depois do GRASP.
 
+**O que é o refino (`solvers/refino.py`)? Por que ele é o padrão do gerador?** É uma
+alternativa rápida e determinística: parte da gulosa e vai fechando corredores e
+removendo pedidos enquanto a razão melhora, sem usar o HiGHS. É o padrão por ser rápido
+e reprodutível, mas é bem mais fraco: chega a 93,7% da referência em média, contra
+99,8% do solver completo. As soluções entregues vieram do solver completo.
+
 **Os 10 minutos foram respeitados?** Sim: o solver completo roda em até 550 s por
 instância (média de 151 s na rodada final).
 
