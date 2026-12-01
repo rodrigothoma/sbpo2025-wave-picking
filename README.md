@@ -46,7 +46,7 @@ sbpo2025-wave-picking/
 │   └── solvers/
 │       ├── gulosa.py           # construtiva gulosa por abertura de corredores
 │       ├── grasp.py            # gulosa aleatorizada repetida + busca local
-│       ├── refino.py           # remove corredores e pedidos, com porteiro de entrega
+│       ├── refino.py           # fecha corredores e remove pedidos que atrapalham a razão
 │       ├── busca_exata.py      # busca local nos corredores com pedidos escolhidos por PLI
 │       ├── k_fixo.py           # PLI com k corredores fixos, guiado pela relaxação linear
 │       └── dinkelbach.py       # Dinkelbach com PLI, partindo do GRASP
@@ -67,19 +67,20 @@ Pré-requisitos: Python ≥ 3.11 e [uv](https://docs.astral.sh/uv/).
 ```sh
 uv sync                                  # cria o ambiente e instala dependências
 
-# refino com porteiro de entrega (padrão) e log estruturado
+# solver completo, o que gerou as soluções entregues: GRASP (até 100 s), busca local
+# exata (até 200 s), PLI com k fixo (até 150 s) e Dinkelbach (até 100 s), dentro dos
+# 600 s do desafio; só troca soluções publicadas por outras melhores (cada processo
+# usa até ~1,2 GB de RAM)
+uv run scripts/gerar_solucoes.py --solver completo --tempo 100 --tempo-busca 200 \
+    --tempo-k-fixo 150 --tempo-pli 100 --apenas-melhorias --processos 3
+
+# refino (padrão do gerador): rápido e determinístico, mas bem mais fraco que o completo
 uv run scripts/gerar_solucoes.py --log-csv resultados/log_publicacao.csv
 
-# gerar as soluções com o GRASP (8 instâncias em paralelo)
+# outros solvers
 uv run scripts/gerar_solucoes.py --solver grasp --processos 8
 uv run scripts/gerar_solucoes.py --solver grasp --paciencia 30 --processos 8  # insiste mais
 uv run scripts/gerar_solucoes.py --solver gulosa                             # diagnóstico (< 1 s)
-
-# solver completo: GRASP (até 100 s), busca local exata (até 200 s), PLI com k fixo
-# (até 150 s) e Dinkelbach (até 100 s), dentro dos 600 s do desafio; só troca
-# soluções publicadas por outras melhores (cada processo usa até ~1,2 GB de RAM)
-uv run scripts/gerar_solucoes.py --solver completo --tempo 100 --tempo-busca 200 \
-    --tempo-k-fixo 150 --tempo-pli 100 --apenas-melhorias --processos 3
 
 # verificar uma solução com o checker oficial
 uv run oficial/checker.py datasets/b/instance_0001.txt solucoes/b/instance_0001.txt
@@ -95,9 +96,16 @@ uv run scripts/gerar_graficos.py
 uv sync                                        # volta ao ambiente padrão, sem matplotlib
 ```
 
-O gerador usa o tempo apenas como teto: a execução é determinística e o tempo informado
-no relatório e no CSV é só diagnóstico. Para `--solver gulosa`, `--saida` não pode ser
-`solucoes/` nem estar dentro dela, para não sobrescrever a entrega oficial.
+**Como as soluções entregues foram geradas:** com o solver `completo` e
+`--apenas-melhorias`, em rodadas sucessivas; cada rodada só trocou uma solução
+publicada por outra melhor e aprovada pelo checker oficial.
+
+A gulosa e o refino são determinísticos: a mesma instância dá sempre a mesma solução, e
+o tempo informado no relatório e no CSV é só diagnóstico. O GRASP, o Dinkelbach e o
+completo param por tempo sem melhoria, então o resultado depende da máquina e pode
+mudar de uma rodada para outra; o gerador avisa isso ao começar. Para `--solver
+gulosa`, `--saida` não pode ser `solucoes/` nem estar dentro dela, para não
+sobrescrever a entrega oficial.
 
 Verificações de qualidade (instaladas pelo `uv sync` no grupo `dev`):
 
@@ -158,17 +166,18 @@ Cada fase para quando passa `--paciencia` segundos (padrão 10) sem melhorar; o
 O solver `completo` encadeia GRASP → busca local exata → PLI com k fixo → Dinkelbach:
 cada etapa parte da solução da anterior e só a substitui por uma melhor.
 
-6. **Refino por remoção** (`solvers/refino.py`, padrão do gerador): repete o
-   **refinamento** da onda, retirando corredores e pedidos que só atrapalham a razão;
-   a cada passo usa a **busca local** para tentar recuperar unidades com outro corredor.
-   A execução para em `MAX_AVALIACOES` candidatas, mas os melhores passos já ficam
-   guardados, então o limite é diagnóstico e não perde a melhor solução encontrada.
+6. **Refino por remoção** (`solvers/refino.py`, padrão do gerador): parte da gulosa e
+   alterna dois passos enquanto a razão melhorar: **fechar um corredor**, retirando os
+   pedidos que deixam de ter estoque, e **remover um pedido** que só atrapalha a razão.
+   Não acrescenta corredores nem pedidos e não usa o HiGHS, por isso é rápido, mas bem
+   mais fraco que o solver completo. Para em `MAX_AVALIACOES` candidatas; as melhorias
+   já aceitas ficam guardadas, então o limite não perde a melhor solução encontrada.
 
 O gerador é um **porteiro de entrega**: só publica uma candidata aprovada pelo
-`oficial/checker.py`, e somente se ela melhorar a razão da solução já publicada
-(tolerância de `1e-9`). Candidatas inviáveis são descartadas sem tocar no arquivo
-anterior; se nem o refino nem a gulosa passarem, a instância é relatada como erro e
-o lote continua. O arquivo final é gravado por substituição atômica, e `--log-csv`
+`oficial/checker.py`. No refino, e nos demais solvers com `--apenas-melhorias`, ela
+também precisa melhorar a razão da solução já publicada em mais de `1e-6`. Candidatas
+inviáveis são descartadas sem tocar no arquivo anterior; se nem o refino nem a gulosa
+passarem, a instância é relatada como erro e o lote continua. O arquivo final é gravado por substituição atômica, e `--log-csv`
 registra objetivo, avaliações, tempo e decisão de cada instância.
 
 ## Formatos
