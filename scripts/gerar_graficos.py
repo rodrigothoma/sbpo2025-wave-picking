@@ -1,4 +1,9 @@
-"""Gera as figuras da apresentação a partir das tabelas antes/depois.
+"""Gera figuras de análise do refino a partir das tabelas antes/depois.
+
+As figuras comparam a gulosa ("antes") com o refino ("depois") e não são usadas nos
+slides, cujos gráficos são desenhados no próprio ``apresentacao/index.html``. As duas
+tabelas são CSVs do ``scripts/avaliar.py`` (ver a seção "Figuras e apresentação" do
+README para os comandos que as produzem).
 
 Uso:
     uv run --group viz scripts/gerar_graficos.py

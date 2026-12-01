@@ -90,10 +90,7 @@ uv run scripts/avaliar.py                       # datasets a, b e x
 uv run scripts/avaliar.py --datasets b x        # só os da fase final
 uv run scripts/avaliar.py --checker-oficial     # confere também com o checker oficial
 
-# figuras da apresentação (artefatos ficam em apresentacao/figuras/, ignorada pelo git)
-uv sync --group viz
-uv run scripts/gerar_graficos.py
-uv sync                                        # volta ao ambiente padrão, sem matplotlib
+# figuras de análise do refino (gulosa × refino): ver a seção "Figuras e apresentação"
 ```
 
 **Como as soluções entregues foram geradas:** com o solver `completo` e
@@ -206,19 +203,35 @@ Os slides (`apresentacao/index.html`) e o roteiro (`apresentacao/roteiro.md`) co
 a introdução ao problema, as estratégias, a comparação de resultados e uma conclusão,
 com pelo menos 10 minutos de apresentação e 5 minutos dedicados só ao problema.
 
-As figuras são geradas por `scripts/gerar_graficos.py` a partir de `resultados/` e
-`solucoes/`, sem depender de `matplotlib` nos testes:
+Os gráficos dos slides são desenhados no próprio `index.html`, com os resultados das
+soluções entregues; não dependem de nenhum arquivo gerado.
 
-| Arquivo | Conteúdo |
+À parte, `scripts/gerar_graficos.py` gera figuras de **análise do refino**: comparam a
+gulosa ("antes") com o refino ("depois") e **não** são usadas nos slides. As duas
+tabelas de entrada são produzidas pelo `avaliar.py` a partir das soluções de cada
+solver, gravadas em `resultados/` para não tocar na entrega em `solucoes/`:
+
+```sh
+uv run scripts/gerar_solucoes.py --solver gulosa --saida resultados/solucoes_gulosa
+uv run scripts/avaliar.py --solucoes resultados/solucoes_gulosa --saida resultados/antes.csv
+uv run scripts/gerar_solucoes.py --solver refino --saida resultados/solucoes_refino
+uv run scripts/avaliar.py --solucoes resultados/solucoes_refino --saida resultados/depois.csv
+
+uv run --group viz scripts/gerar_graficos.py   # instala o matplotlib (grupo viz) e gera
+uv sync                                        # volta ao ambiente padrão, sem matplotlib
+```
+
+| Arquivo (em `resultados/graficos/`) | Conteúdo |
 |---|---|
-| `apresentacao/figuras/metricas_dataset.png` | as duas métricas por dataset, antes e depois |
-| `apresentacao/figuras/evolucao_instancias.png` | razão de cada instância antes e depois |
-| `apresentacao/figuras/ganhos_dataset.png` | ganho médio e contagem de melhorias por dataset |
-| `apresentacao/figuras/perdas_absolutas.png` | maiores perdas absolutas restantes |
-| `apresentacao/figuras/diagrama_a0020.png` | gulosa, refino e ótimo no exemplo a/0020 |
+| `metricas_dataset.png` | as duas métricas por dataset, gulosa × refino |
+| `evolucao_instancias.png` | razão de cada instância, gulosa × refino |
+| `ganhos_dataset.png` | ganho médio e contagem de melhorias por dataset |
+| `perdas_absolutas.png` | maiores perdas absolutas restantes |
+| `diagrama_a0020.png` | gulosa, refino e um ótimo de a/0020 (corredor 4, pedidos 1 e 2) |
 
-Como são artefatos derivados, `apresentacao/figuras/` e `resultados/` ficam fora do
-repositório; basta rodar os comandos acima para reproduzi-los.
+O ótimo do diagrama é diferente do mostrado nos slides (corredores 1 e 3, pedidos 0, 1,
+2 e 4), mas também vale 5: a/0020 tem mais de uma solução ótima. Como são artefatos
+derivados, as tabelas e as figuras ficam em `resultados/`, fora do repositório.
 
 ## Avaliação do trabalho
 
