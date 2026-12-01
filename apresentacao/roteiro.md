@@ -18,19 +18,25 @@ de internet: tudo está no próprio arquivo e em `img/`.
 
 Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de slide.
 
-## Divisão sugerida
+## Divisão entre os membros
 
 | Tempo | Slides | Quem | Conteúdo |
 |-------|--------|------|----------|
-| 0:00–5:00 | 1–7 | Pessoa 1 | O problema: armazém, dados, objetivo, restrições, solução ótima, datasets |
-| 5:00–8:00 | 8–11 | Pessoa 2 | Visão geral, organização do código, o que é um solver, pré-processamento |
-| 8:00–11:30 | 12–16 | Pessoa 3 | Gulosa (como funciona, exemplo, código), GRASP e busca local |
-| 11:30–15:30 | 17–20 | Pessoa 4 | O gargalo nos pedidos, busca exata, corredores apontados pelo HiGHS, Dinkelbach |
-| 15:30–19:30 | 21–25 | Pessoa 5 | Resultados, evolução por etapa, cada instância, conclusão, agradecimento |
+| 0:00–5:00 | 1–7 | Leonardo Dorneles | O problema: armazém, dados, objetivo, restrições, solução ótima, datasets |
+| 5:00–8:00 | 8–11 | Gabriel Ortiz | Visão geral, organização do código, o que é um solver, pré-processamento |
+| 8:00–11:30 | 12–16 | Fade Kanaan | Gulosa (como funciona, exemplo, código), GRASP e busca local |
+| 11:30–15:30 | 17–20 | Rodrigo Thoma | O gargalo nos pedidos, busca exata, corredores apontados pelo HiGHS, Dinkelbach |
+| 15:30–19:30 | 21–25 | Gustavo dos Anjos | Resultados, evolução por etapa, cada instância, conclusão, agradecimento |
+
+A divisão segue o que cada um fez no código, para que quem apresenta consiga responder
+às perguntas da sua parte: o Gabriel fez o gerador em lote; o Fade, o GRASP e a busca
+local; o Rodrigo, a busca exata, o PLI com k fixo e o Dinkelbach; o Gustavo, as métricas
+do avaliador, as figuras de análise e o refino. O Leonardo apresenta o problema, a parte
+obrigatória de pelo menos 5 minutos.
 
 ## Pontos de fala
 
-**Parte 1: o problema (5 min)**
+**Parte 1: o problema (5 min) · Leonardo**
 
 - **2 Armazém:** juntar pedidos numa onda economiza viagens. A pergunta é *quais*
   pedidos juntar e *quais* corredores visitar.
@@ -47,7 +53,7 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
   tudo. A, B e X são os conjuntos de instâncias que o desafio liberou para testar
   (A na 1ª fase; B e X na final; X ficou secreto até o fim). 10 min por instância.
 
-**Parte 2: abordagem (6 min e 30 s)**
+**Parte 2: abordagem (6 min e 30 s) · Gabriel (slides 8–11) e Fade (slides 12–16)**
 
 - **8 Visão geral:** filtrar → GRASP → busca exata → k fixo → Dinkelbach → checker
   oficial. Cada etapa recebe a solução da anterior e só a troca por uma melhor; tudo
@@ -80,7 +86,7 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
   mudança que melhora. Quando trava (ótimo local), recomeça de outra ordem sorteada.
   Até aqui, chegamos a 98,8% da referência.
 
-**Parte 2b: o que fez a diferença (4 min)**
+**Parte 2b: o que fez a diferença (4 min) · Rodrigo**
 
 - **17 O gargalo eram os pedidos:** a gulosa encaixa os pedidos um a um e deixa buracos
   no estoque. Com os corredores fixos, o HiGHS acha a melhor combinação de pedidos em
@@ -103,7 +109,7 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
   e a prova. Provou o ótimo em 18 instâncias. Nas instâncias grandes o problema inteiro
   é pesado demais, e por isso as etapas anteriores usam o HiGHS em pedaços.
 
-**Parte 3: resultados (4 min)**
+**Parte 3: resultados (4 min) · Gustavo**
 
 - **21 Resultados:** a referência é o melhor valor de todas as equipes do desafio
   oficial; % = nosso valor ÷ referência. 50/50 viáveis, 99,84% em média, 45 de 50
@@ -121,42 +127,44 @@ Cada slide se revela sozinho, em sequência, assim que aparece: basta passar de 
 
 ## Perguntas prováveis
 
-**A solução de vocês é ótima?** Em 18 instâncias o HiGHS provou que sim. Em 45 das 50
+Cada pergunta indica quem responde, pela parte que apresentou ou pelo código que fez.
+
+**A solução de vocês é ótima?** *(responde: Rodrigo)* Em 18 instâncias o HiGHS provou que sim. Em 45 das 50
 estamos iguais ou acima do melhor valor do desafio; nas outras 5 ficamos entre 0,2% e
 2,9% abaixo (o pior caso é a/0010, com 97,1%).
 
-**Por que não resolver tudo direto no HiGHS?** Nas instâncias grandes, o problema inteiro
+**Por que não resolver tudo direto no HiGHS?** *(responde: Rodrigo)* Nas instâncias grandes, o problema inteiro
 não termina no tempo: só a primeira etapa do HiGHS leva cerca de 9 s, e em 60 s ele não
 encontra nada melhor que o GRASP. Com os corredores fixos, ou com poucos corredores
 candidatos, o problema fica pequeno e ele resolve em segundos. Por isso usamos o HiGHS
 em pedaços, depois do GRASP.
 
-**O que é o refino (`solvers/refino.py`)? Por que ele é o padrão do gerador?** É uma
+**O que é o refino (`solvers/refino.py`)? Por que ele é o padrão do gerador?** *(responde: Gustavo)* É uma
 alternativa rápida e determinística: parte da gulosa e vai fechando corredores e
 removendo pedidos enquanto a razão melhora, sem usar o HiGHS. É o padrão por ser rápido
 e reprodutível, mas é bem mais fraco: chega a 93,7% da referência em média, contra
 99,8% do solver completo. As soluções entregues vieram do solver completo.
 
-**Os 10 minutos foram respeitados?** Sim: o solver completo roda em até 550 s por
+**Os 10 minutos foram respeitados?** *(responde: Gabriel)* Sim: o solver completo roda em até 550 s por
 instância (média de 151 s na rodada final).
 
-**A gulosa olha só o total de unidades do corredor?** Não. A oferta útil serve só para
+**A gulosa olha só o total de unidades do corredor?** *(responde: Fade)* Não. A oferta útil serve só para
 ordenar os corredores. Para um pedido entrar, cada item dele é conferido contra o
 estoque livre daquele item nos corredores já abertos.
 
-**O sorteio é feito uma vez ou a cada corredor?** Uma vez por repetição: sorteia a
+**O sorteio é feito uma vez ou a cada corredor?** *(responde: Fade)* Uma vez por repetição: sorteia a
 ordem inteira e roda a gulosa com ela. Cada repetição tem um sorteio novo.
 
-**O que é α?** A intensidade do sorteio: com α = 0,3, a oferta de cada corredor pode
+**O que é α?** *(responde: Fade)* A intensidade do sorteio: com α = 0,3, a oferta de cada corredor pode
 cair até 30% antes de ordenar. α = 0 é a gulosa original.
 
-**Como vocês garantem que a solução é válida?** O `gerar_solucoes.py` roda o
+**Como vocês garantem que a solução é válida?** *(responde: Gabriel)* O `gerar_solucoes.py` roda o
 `checker.py` oficial em cada solução e só grava o arquivo se ela for viável.
 
-**Por que o resultado pode mudar se rodar de novo?** A parada do GRASP depende do tempo
+**Por que o resultado pode mudar se rodar de novo?** *(responde: Fade)* A parada do GRASP depende do tempo
 (paciência de 10 s): uma máquina mais rápida faz mais repetições no mesmo tempo. Por
 isso o gerador só troca uma solução publicada por outra melhor.
 
-**Existe alguma brecha no checker?** Sim: ele aceita índices negativos (em Python,
+**Existe alguma brecha no checker?** *(responde: Gabriel)* Sim: ele aceita índices negativos (em Python,
 `lista[-5]` é `lista[0]`), o que conta um pedido duas vezes. Não usamos: viola o
 formato e seria fraude.
