@@ -95,7 +95,12 @@ class SolverRefinoPorRemocao:
         return Solucao(sorted(estado.pedidos), sorted(estado.corredores))
 
     def _fechar_corredores(self, instancia: Instancia, estado: _EstadoRefino) -> bool:
-        """Fecha corredores enquanto cada fechamento aumentar o objetivo."""
+        """Fecha corredores enquanto cada fechamento aumentar o objetivo.
+
+        Returns:
+            Se pelo menos um corredor foi fechado.
+        """
+        melhorou = False
         while not self._atingiu_limite:
             for corredor in sorted(estado.corredores):
                 mudanca = self._candidato_fechar_corredor(instancia, estado, corredor)
@@ -103,21 +108,28 @@ class SolverRefinoPorRemocao:
                     continue
                 if self._avaliar_mudanca(instancia, estado, *mudanca) is not None:
                     self._aplicar(instancia, estado, *mudanca)
+                    melhorou = True
                     break
             else:
-                return False
-        return True
+                break
+        return melhorou
 
     def _remover_pedidos(self, instancia: Instancia, estado: _EstadoRefino) -> bool:
-        """Remove pedidos enquanto cada remoção aumentar o objetivo."""
+        """Remove pedidos enquanto cada remoção aumentar o objetivo.
+
+        Returns:
+            Se pelo menos um pedido foi removido.
+        """
+        melhorou = False
         while not self._atingiu_limite:
             for pedido in sorted(estado.pedidos):
                 if self._avaliar_mudanca(instancia, estado, [], [pedido]) is not None:
                     self._aplicar(instancia, estado, [], [pedido])
+                    melhorou = True
                     break
             else:
-                return False
-        return True
+                break
+        return melhorou
 
     def _candidato_fechar_corredor(
         self, instancia: Instancia, estado: _EstadoRefino, corredor: int

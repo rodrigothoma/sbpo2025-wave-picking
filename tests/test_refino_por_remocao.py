@@ -83,3 +83,23 @@ def test_rejeita_teto_negativo() -> None:
     """Um teto negativo não é uma configuração válida."""
     with pytest.raises(ValueError, match="max_avaliacoes"):
         SolverRefinoPorRemocao(max_avaliacoes=-1)
+
+
+def test_repete_o_ciclo_depois_de_uma_melhoria(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Se um ciclo melhora a onda, o refino tenta outro ciclo antes de parar."""
+    ciclos: list[int] = []
+    fechar_original = SolverRefinoPorRemocao._fechar_corredores
+
+    def contar_ciclos(self: SolverRefinoPorRemocao, *argumentos: object) -> bool:
+        ciclos.append(1)
+        # Os argumentos (instância e estado privado do refino) são repassados sem mudança.
+        return fechar_original(self, *argumentos)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(SolverRefinoPorRemocao, "_fechar_corredores", contar_ciclos)
+    instancia = ler_instancia(RAIZ / "datasets" / "a" / "instance_0020.txt")
+
+    solver = SolverRefinoPorRemocao()
+    solver.resolver(instancia)
+
+    assert solver.ultima_execucao.melhorias > 0
+    assert len(ciclos) >= 2
