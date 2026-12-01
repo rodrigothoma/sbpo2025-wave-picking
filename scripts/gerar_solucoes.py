@@ -41,6 +41,13 @@ from wave_picking.solvers.refino import SolverRefinoPorRemocao
 
 RAIZ = Path(__file__).resolve().parent.parent
 SOLVERS = ("grasp", "gulosa", "refino", "dinkelbach", "completo")
+SOLVERS_DETERMINISTICOS = frozenset({"gulosa", "refino"})
+"""Solvers que não usam sorteio nem param por tempo: a mesma entrada dá a mesma saída."""
+AVISO_DETERMINISTICO = "resultado determinístico; tempo e avaliações são apenas informativos"
+AVISO_DEPENDE_DO_TEMPO = (
+    "o resultado depende do tempo de máquina (parada por tempo sem melhoria); "
+    "rodar de novo pode dar outra solução"
+)
 LOG_COLUNAS = [
     "dataset",
     "instancia",
@@ -460,7 +467,8 @@ def main() -> int:
         )
         return 1
 
-    print("resultado determinístico; tempo e avaliações são apenas informativos")
+    deterministico = argumentos.solver in SOLVERS_DETERMINISTICOS
+    print(AVISO_DETERMINISTICO if deterministico else AVISO_DEPENDE_DO_TEMPO)
     solver = _criar_solver(argumentos)
     contexto = _ContextoGeracao(
         saida=argumentos.saida,

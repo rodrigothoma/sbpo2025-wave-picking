@@ -62,6 +62,29 @@ def _copiar_instancia(
     return destino
 
 
+@pytest.mark.parametrize(
+    ("argumentos", "deterministico"),
+    [
+        pytest.param(("--solver", "gulosa"), True, id="gulosa"),
+        pytest.param(("--solver", "refino"), True, id="refino"),
+        pytest.param(("--solver", "grasp", "--tempo", "0.1"), False, id="grasp"),
+    ],
+)
+def test_avisa_se_o_resultado_depende_do_tempo(
+    executar_gerador: Callable[..., int],
+    modulo_gerador: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    argumentos: tuple[str, ...],
+    deterministico: bool,
+) -> None:
+    """Só a gulosa e o refino são anunciados como determinísticos."""
+    executar_gerador(*argumentos)
+
+    saida = capsys.readouterr().out
+    assert (modulo_gerador.AVISO_DETERMINISTICO in saida) is deterministico
+    assert (modulo_gerador.AVISO_DEPENDE_DO_TEMPO in saida) is not deterministico
+
+
 def test_publica_refino_quando_melhora(
     executar_gerador: Callable[..., int], arquivo_exemplo: Path, tmp_path: Path
 ) -> None:
