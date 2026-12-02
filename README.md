@@ -56,7 +56,7 @@ sbpo2025-wave-picking/
 │   ├── gerar_graficos.py       # gera as figuras de análise do refino
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
-└── resultados/                 # saídas temporárias (ignoradas pelo git)
+└── resultados/                 # comparacao.csv versionado; demais saídas ignoradas
 ```
 
 ## Como usar
@@ -113,7 +113,8 @@ uv run pytest            # testes automatizados
 ```
 
 O `avaliar.py` imprime, por instância, o objetivo obtido, o melhor conhecido e o gap,
-e salva a tabela em `resultados/comparacao.csv`. Ele também imprime a **razão média
+e salva a tabela em `resultados/comparacao.csv`, versionada com os resultados
+finais das soluções em `solucoes/`. Ele também imprime a **razão média
 obj/melhor** e a **razão das somas**, além de resumir as duas no módulo de avaliação.
 Instâncias sem solução ou inviáveis contam como 0 na razão média (mesma regra da
 avaliação do trabalho).
@@ -225,7 +226,7 @@ uv sync                                        # volta ao ambiente padrão, sem 
 
 O ótimo do diagrama é diferente do mostrado nos slides (corredores 1 e 3, pedidos 0, 1,
 2 e 4), mas também vale 5: a/0020 tem mais de uma solução ótima. Como são artefatos
-derivados, as tabelas e as figuras ficam em `resultados/`, fora do repositório.
+derivados, essas tabelas e figuras ficam em `resultados/`, fora do repositório.
 
 ## Avaliação do trabalho
 
