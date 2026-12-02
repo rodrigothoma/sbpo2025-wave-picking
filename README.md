@@ -53,11 +53,10 @@ sbpo2025-wave-picking/
 ├── tests/                      # testes automatizados (pytest)
 ├── scripts/
 │   ├── gerar_solucoes.py       # resolve as instâncias e valida no checker oficial
-│   ├── gerar_graficos.py       # gera as figuras e o diagrama da apresentação
+│   ├── gerar_graficos.py       # gera as figuras de análise do refino
 │   └── avaliar.py              # compara solucoes/ com as referências
 ├── solucoes/{a,b,x}/           # arquivos de solução entregues (um por instância)
-├── resultados/                 # saídas temporárias (ignoradas pelo git)
-└── apresentacao/               # slides (index.html) e roteiro da apresentação
+└── resultados/                 # saídas temporárias (ignoradas pelo git)
 ```
 
 ## Como usar
@@ -90,7 +89,7 @@ uv run scripts/avaliar.py                       # datasets a, b e x
 uv run scripts/avaliar.py --datasets b x        # só os da fase final
 uv run scripts/avaliar.py --checker-oficial     # confere também com o checker oficial
 
-# figuras de análise do refino (gulosa × refino): ver a seção "Figuras e apresentação"
+# figuras de análise do refino (gulosa × refino): ver a seção "Figuras de análise"
 ```
 
 **Como as soluções entregues foram geradas:** com o solver `completo` e
@@ -197,18 +196,13 @@ n_corredores
 <índice de corredor>          # n_corredores linhas
 ```
 
-## Figuras e apresentação
+## Figuras de análise
 
-Os slides (`apresentacao/index.html`) e o roteiro (`apresentacao/roteiro.md`) cobrem
-a introdução ao problema, as estratégias, a comparação de resultados e uma conclusão,
-com pelo menos 10 minutos de apresentação e 5 minutos dedicados só ao problema.
+Os slides e o roteiro da apresentação ficam na branch
+[`apresentacao`](../../tree/apresentacao/apresentacao), fora da entrega do código.
 
-Os gráficos dos slides são desenhados no próprio `index.html`, com os resultados das
-soluções entregues; não dependem de nenhum arquivo gerado.
-
-À parte, `scripts/gerar_graficos.py` gera figuras de **análise do refino**: comparam a
-gulosa ("antes") com o refino ("depois") e **não** são usadas nos slides. As duas
-tabelas de entrada são produzidas pelo `avaliar.py` a partir das soluções de cada
+`scripts/gerar_graficos.py` gera figuras de **análise do refino**: comparam a
+gulosa ("antes") com o refino ("depois"). As duas tabelas de entrada são produzidas pelo `avaliar.py` a partir das soluções de cada
 solver, gravadas em `resultados/` para não tocar na entrega em `solucoes/`:
 
 ```sh
