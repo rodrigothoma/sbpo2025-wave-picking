@@ -90,19 +90,21 @@ obrigatória de pelo menos 5 minutos.
 
 - **17 O gargalo eram os pedidos:** a gulosa encaixa os pedidos um a um e deixa buracos
   no estoque. Com os corredores fixos, o HiGHS acha a melhor combinação de pedidos em
-  frações de segundo. Em x/0010 com 8 corredores, a gulosa fica em 7 636 unidades,
-  abaixo do mínimo de 7 668; o HiGHS chega a 7 693, razão 961,6, contra 921,9 da nossa
-  solução de 9 corredores.
+  frações de segundo. Em x/0010, sem o corredor 222 (8 corredores), a gulosa fica em
+  7 628 unidades, abaixo do mínimo de 7 668; o HiGHS chega a 7 680, razão 960,0, contra
+  921,9 da nossa solução de 9 corredores.
 - **18 Busca exata:** os mesmos movimentos da busca local, mas quem escolhe os pedidos
   de cada vizinho é o HiGHS. Testa os 60 corredores de fora com mais oferta e aceita a
-  primeira melhoria. Em x/0010 chegou a 964,6, o melhor do desafio. Foi a etapa que
-  mais ajudou: de 22 para 43 instâncias no melhor valor.
+  primeira melhoria. Em x/0010: só reescolher os pedidos já leva de 921,9 a 925,6;
+  tirar o corredor 222 leva a 960,0; e três trocas chegam a 964,6, o melhor do desafio.
+  Foi a etapa que mais ajudou: de 22 para 43 instâncias no melhor valor.
 - **19 HiGHS aponta os corredores:** alguns bons corredores têm pouca oferta e ficavam
   fora da busca. Numa versão rápida do problema, em que vale visitar "meio corredor"
   (é a *relaxação linear*, se perguntarem), o HiGHS dá uma nota a cada corredor. Os 20
   de maior nota e os atuais vão para o problema de verdade, com um corredor a menos,
-  igual ou a mais. Em x/0008, um dos nossos 10 corredores era só o 236º na nota; o
-  HiGHS achou 9 corredores com razão 438,2, o melhor do desafio.
+  igual ou a mais. Em x/0008, depois da busca exata (10 corredores, razão 421,4), nove
+  dos nossos corredores estavam entre os 21 primeiros da nota, mas um era só o 238º; o
+  HiGHS achou 9 corredores, sem esse, com razão 438,2, o melhor do desafio.
 - **20 Dinkelbach:** com a razão atual, pergunta ao HiGHS se existe onda que colete mais
   por corredor. Se existe, ela vira a referência e a pergunta se repete; quando a
   resposta é "não", está provado que a solução é ótima. Em a/0009: 4,18 → 4,29 → 4,42
