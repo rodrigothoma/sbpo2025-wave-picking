@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 
 # Editores / SO
 .vscode/
@@ -15,3 +16,6 @@ __pycache__/
 resultados/*
 !resultados/.gitkeep
 *.log
+
+# Metadados do Windows (WSL)
+*:Zone.Identifier
